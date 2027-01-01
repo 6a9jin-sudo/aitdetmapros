@@ -440,15 +440,18 @@
         showLoader();
 
         try {
-            const startResponse = await fetch(form.action || window.location.href, {
-                method: form.method || "POST",
-                headers: {
-                    "X-Requested-With": "XMLHttpRequest",
-                    Accept: "application/json",
+            const startResponse = await fetch(
+                form.getAttribute("action") || window.location.href,
+                {
+                    method: form.method || "POST",
+                    headers: {
+                        "X-Requested-With": "XMLHttpRequest",
+                        Accept: "application/json",
+                    },
+                    body: new FormData(form),
+                    credentials: "same-origin",
                 },
-                body: new FormData(form),
-                credentials: "same-origin",
-            });
+            );
             const job = await readJsonResponse(startResponse, "Training request");
             if (!job.status_url) {
                 throw new Error("The server did not return a training status URL. Please retry.");

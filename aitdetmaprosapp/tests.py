@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -2557,6 +2558,22 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                 return result
             time.sleep(0.01)
         self.fail("The machine audio training job did not finish in time.")
+
+    def test_training_script_avoids_form_action_name_clobbering(self):
+        response = self.client.get(self.machine_url)
+        self.assertContains(response, 'name="action" value="train"')
+
+        script_path = (
+            Path(__file__).resolve().parent.parent
+            / "static"
+            / "js"
+            / "machine-audio.js"
+        )
+        script = script_path.read_text(encoding="utf-8")
+        self.assertIn(
+            'form.getAttribute("action") || window.location.href',
+            script,
+        )
 
     def test_ajax_training_reports_progress_saves_model_and_allows_testing(self):
         import numpy as np
