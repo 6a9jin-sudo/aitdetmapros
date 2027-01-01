@@ -1,9 +1,12 @@
 from io import BytesIO
+import os
 import tempfile
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -72,6 +75,48 @@ class AdminUserFormTests(TestCase):
         form = AdminUserForm(data=self.valid_data())
 
         self.assertTrue(form.is_valid(), form.errors)
+
+
+class AdminBootstrapCommandTests(TestCase):
+
+    def test_creates_superuser_and_does_not_reset_existing_password(self):
+        credentials = {
+            "DJANGO_BOOTSTRAP_ADMIN_EMAIL": "bootstrap-admin@example.com",
+            "DJANGO_BOOTSTRAP_ADMIN_PASSWORD": "Strong!Bootstrap-Password-7392",
+        }
+        with patch.dict(os.environ, credentials):
+            call_command("bootstrap_admin")
+            user = User.objects.get(username=credentials["DJANGO_BOOTSTRAP_ADMIN_EMAIL"])
+            self.assertTrue(user.is_staff)
+            self.assertTrue(user.is_superuser)
+            self.assertTrue(user.check_password(credentials["DJANGO_BOOTSTRAP_ADMIN_PASSWORD"]))
+
+            user.set_password("A different valid password! 9372")
+            user.save(update_fields=["password"])
+            call_command("bootstrap_admin")
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("A different valid password! 9372"))
+
+    def test_does_not_promote_an_existing_regular_account(self):
+        email = "regular-account@example.com"
+        User.objects.create_user(
+            username=email,
+            email=email,
+            password="NotTheSamePass-481!",
+        )
+        credentials = {
+            "DJANGO_BOOTSTRAP_ADMIN_EMAIL": email,
+            "DJANGO_BOOTSTRAP_ADMIN_PASSWORD": "Strong!Bootstrap-Password-7392",
+        }
+
+        with patch.dict(os.environ, credentials):
+            with self.assertRaises(CommandError):
+                call_command("bootstrap_admin")
+
+        user = User.objects.get(username=email)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
 
 
 class MachineReportAndVerificationTests(TestCase):

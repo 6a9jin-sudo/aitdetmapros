@@ -220,7 +220,28 @@ The model's scores are estimates, not calibrated probabilities, a safety
 certification, or a replacement for inspection by a qualified technician.
 
 
-9. TEAM HANDOFF NOTES
+9. RENDER ADMIN BOOTSTRAP
+-------------------------
+
+The local SQLite database and its superusers are not published with the source
+code. To create an administrator on Render, set DJANGO_BOOTSTRAP_ADMIN_EMAIL
+and DJANGO_BOOTSTRAP_ADMIN_PASSWORD as private service environment variables.
+Use this start command:
+
+    python manage.py migrate && python manage.py bootstrap_admin && gunicorn aitdetmapros.wsgi:application
+
+The command creates an active superuser only when the configured email is
+unused. It never promotes a regular account or changes an existing
+administrator's password. Sign in at /admin/login/ using the configured email
+and password. Do not commit or share the password.
+
+When using a persistent database, remove the bootstrap variables after the
+administrator is created. The default Render SQLite filesystem is temporary;
+if it is reset, leaving these variables configured lets the command recreate
+the administrator, but other users and application data will not be restored.
+
+
+10. TEAM HANDOFF NOTES
 ---------------------
 
 Share the source code and requirements.txt. Each teammate should create their
@@ -241,6 +262,5 @@ Migrations create the database schema, but they do not copy existing users,
 machine profiles, analyses, or trained models. To continue with the same local
 data, securely transfer db.sqlite3 and the complete media folder together.
 Treat these files as private because they can contain user information and
-uploaded recordings. The current .gitignore excludes .venv and Python cache
-files only; it does not exclude db.sqlite3 or media, so review those files
-before committing or publishing the project.
+uploaded recordings. The current .gitignore excludes .venv, Python cache files,
+db.sqlite3, media, staticfiles, .env files, and logs.
