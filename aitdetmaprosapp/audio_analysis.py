@@ -19,7 +19,7 @@ from .audio_worker import (
 
 
 MIN_SAMPLES_PER_CLASS = 5
-TRAINING_EPOCHS = 10
+TRAINING_EPOCHS = 80
 TRAINING_BATCH_SIZE = 2
 
 

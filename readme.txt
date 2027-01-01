@@ -205,8 +205,10 @@ Other project folders:
    five recordings in each class.
 3. The technician trains the machine's model. Audio is decoded, converted to
    mono 22,050 Hz, trimmed, transformed into log-Mel features, and used to train
-   a TensorFlow/Keras convolutional neural network. Each successful training
-   creates a numbered model version.
+   a TensorFlow/Keras convolutional neural network for 80 epochs using a small
+   batch to keep memory bounded. Each successful training creates a numbered
+   model version. Five recordings per class is only the minimum needed to train;
+   use varied recordings from the same machine for dependable real-world results.
 4. Machine Operators and Maintenance Technicians can submit a test recording
    only when a current trained model exists. If reference recordings changed
    after training, the model must be trained again.

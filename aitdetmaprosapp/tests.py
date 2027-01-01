@@ -2527,6 +2527,7 @@ class MachineAudioWorkflowTests(TestCase):
 
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
+                training_samples = {"normal": [], "abnormal": []}
                 for label, frequency in (("normal", 180), ("abnormal", 1400)):
                     for index in range(5):
                         signal = 0.5 * np.sin(
@@ -2549,8 +2550,9 @@ class MachineAudioWorkflowTests(TestCase):
                             ContentFile(audio_buffer.getvalue()),
                             save=True,
                         )
+                        training_samples[label].append(sample)
 
-                first_sample = self.machine.audio_samples.first()
+                first_sample = training_samples["normal"][0]
                 features = extract_log_mel(first_sample.audio.path)
                 self.assertEqual(features.shape, (64, 256, 1))
                 self.assertTrue(np.isfinite(features).all())
@@ -2582,12 +2584,43 @@ class MachineAudioWorkflowTests(TestCase):
                 ))
                 self.assertEqual(trained_model.normal_sample_count, 5)
                 self.assertEqual(trained_model.abnormal_sample_count, 5)
-                prediction, normal_score, abnormal_score = predict_audio(
+
+                def uploaded_tone(frequency, filename):
+                    audio_buffer = BytesIO()
+                    signal = 0.5 * np.sin(2 * np.pi * frequency * time)
+                    soundfile.write(
+                        audio_buffer,
+                        signal.astype(np.float32),
+                        sample_rate,
+                        format="WAV",
+                    )
+                    return SimpleUploadedFile(
+                        filename,
+                        audio_buffer.getvalue(),
+                        content_type="audio/wav",
+                    )
+
+                normal_result = predict_audio(
                     trained_model,
-                    first_sample.audio,
+                    uploaded_tone(198, "held-out-normal.wav"),
                 )
-                self.assertIn(prediction, {"normal", "abnormal"})
-                self.assertAlmostEqual(normal_score + abnormal_score, 1.0, places=5)
+                abnormal_result = predict_audio(
+                    trained_model,
+                    uploaded_tone(1460, "held-out-abnormal.wav"),
+                )
+                self.assertEqual(normal_result[0], "normal")
+                self.assertGreater(normal_result[1], 0.8)
+                self.assertGreater(abnormal_result[2], 0.8)
+                self.assertAlmostEqual(
+                    normal_result[1] + normal_result[2],
+                    1.0,
+                    places=5,
+                )
+                self.assertAlmostEqual(
+                    abnormal_result[1] + abnormal_result[2],
+                    1.0,
+                    places=5,
+                )
 
     def test_silence_is_rejected(self):
         import numpy as np
