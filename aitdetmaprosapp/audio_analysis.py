@@ -1,116 +1,105 @@
+import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 
 from django.db import IntegrityError, transaction
 import numpy as np
 
 from .models import MachineAudioModel, MachineProfile
+from .audio_worker import (
+    AudioProcessingError,
+    FRAME_COUNT,
+    MEL_BANDS,
+    create_classifier,
+    extract_log_mel,
+)
 
 
-SAMPLE_RATE = 22050
-MEL_BANDS = 64
-FRAME_COUNT = 256
-MAX_CLIP_SECONDS = 6
 MIN_SAMPLES_PER_CLASS = 5
 TRAINING_EPOCHS = 10
 TRAINING_BATCH_SIZE = 2
-
-
-class AudioProcessingError(ValueError):
-    pass
 
 
 class InsufficientTrainingData(ValueError):
     pass
 
 
-def extract_log_mel(audio_path):
-    import audioread
-    import librosa
-    import soundfile
+class AudioWorkerInputError(AudioProcessingError):
+    def __init__(self, index, message):
+        super().__init__(message)
+        self.index = index
+
+
+def _run_audio_worker(arguments, progress_callback=None):
+    project_root = Path(__file__).resolve().parent.parent
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            "-m",
+            "aitdetmaprosapp.audio_worker",
+            *map(str, arguments),
+        ],
+        cwd=project_root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        bufsize=1,
+    )
+    messages = []
+    worker_error = None
+    unexpected_output = []
+    output_closed = False
 
     try:
-        samples, _ = librosa.load(
-            str(audio_path),
-            sr=SAMPLE_RATE,
-            mono=True,
+        for line in process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                unexpected_output.append(line.rstrip())
+                continue
+
+            if message.get("type") in {"audio_progress", "progress"}:
+                if progress_callback is not None:
+                    progress_callback(message)
+            elif message.get("type") == "audio_error":
+                worker_error = message
+            else:
+                messages.append(message)
+        output_closed = True
+    finally:
+        if not output_closed and process.poll() is None:
+            process.kill()
+        process.wait()
+        stderr = process.stderr.read()
+        process.stdout.close()
+        process.stderr.close()
+
+    if process.returncode:
+        if worker_error is not None:
+            raise AudioWorkerInputError(
+                worker_error["index"],
+                worker_error["message"],
+            )
+        details = stderr.strip() or "\n".join(unexpected_output).strip()
+        raise RuntimeError(
+            f"Audio worker failed with exit code {process.returncode}."
+            + (f" {details}" if details else "")
         )
-    except (
-        audioread.NoBackendError,
-        soundfile.LibsndfileError,
-        ValueError,
-        RuntimeError,
-        OSError,
-    ) as exc:
-        raise AudioProcessingError(
-            "This audio could not be decoded. Try a WAV, MP3, OGG, WEBM, M4A or FLAC recording."
-        ) from exc
-
-    if samples.size == 0:
-        raise AudioProcessingError("The audio recording is empty.")
-    if float(np.max(np.abs(samples))) < 1e-4:
-        raise AudioProcessingError(
-            "The recording is silent or too quiet. Record closer to the machine."
+    if unexpected_output:
+        raise RuntimeError(
+            "Audio worker returned unexpected output: "
+            + "\n".join(unexpected_output)
         )
-
-    samples, _ = librosa.effects.trim(samples, top_db=35)
-    if samples.size < SAMPLE_RATE * 0.75:
-        raise AudioProcessingError(
-            "The recording is too short or too quiet. Record at least one second of machine sound."
-        )
-
-    samples = samples[:SAMPLE_RATE * MAX_CLIP_SECONDS]
-    mel = librosa.feature.melspectrogram(
-        y=samples,
-        sr=SAMPLE_RATE,
-        n_fft=2048,
-        hop_length=512,
-        n_mels=MEL_BANDS,
-        fmin=40,
-        fmax=10000,
-    )
-    decibels = librosa.power_to_db(mel, ref=np.max, top_db=80)
-
-    # Reduce persistent low-level energy separately in each frequency band.
-    floor = np.percentile(decibels, 20, axis=1, keepdims=True)
-    denoised = np.maximum(decibels - floor, 0.0) / 80.0
-    denoised = denoised.astype(np.float32)
-
-    if denoised.shape[1] < FRAME_COUNT:
-        denoised = np.pad(
-            denoised,
-            ((0, 0), (0, FRAME_COUNT - denoised.shape[1])),
-        )
-    else:
-        denoised = denoised[:, :FRAME_COUNT]
-
-    return denoised[..., np.newaxis]
+    return messages
 
 
 def _create_classifier():
-    import tensorflow as tf
-
-    tf.keras.utils.set_random_seed(42)
-    model = tf.keras.Sequential([
-        tf.keras.layers.Input(shape=(MEL_BANDS, FRAME_COUNT, 1)),
-        tf.keras.layers.AveragePooling2D(pool_size=2),
-        tf.keras.layers.Conv2D(8, 3, padding="same", activation="relu"),
-        tf.keras.layers.MaxPooling2D(),
-        tf.keras.layers.Conv2D(16, 3, padding="same", activation="relu"),
-        tf.keras.layers.MaxPooling2D(),
-        tf.keras.layers.Conv2D(32, 3, padding="same", activation="relu"),
-        tf.keras.layers.GlobalAveragePooling2D(),
-        tf.keras.layers.Dense(16, activation="relu"),
-        tf.keras.layers.Dropout(0.25),
-        tf.keras.layers.Dense(1, activation="sigmoid"),
-    ])
-    model.compile(
-        optimizer="adam",
-        loss="binary_crossentropy",
-        metrics=["accuracy"],
-    )
-    return model
+    return create_classifier()
 
 
 def train_machine_model(machine: MachineProfile, progress_callback=None):
@@ -135,101 +124,95 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
             f"{MIN_SAMPLES_PER_CLASS} abnormal recordings before training."
         )
 
-    feature_rows = []
     training_samples = normal_samples + abnormal_samples
-    for index, sample in enumerate(training_samples, start=1):
-        try:
-            with tempfile.TemporaryDirectory() as temporary_directory:
-                audio_path = (
-                    Path(temporary_directory)
-                    / f"reference{Path(sample.audio.name).suffix}"
-                )
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        temporary_path = Path(temporary_directory)
+        audio_paths = []
+        for index, sample in enumerate(training_samples, start=1):
+            audio_path = temporary_path / (
+                f"reference-{index}{Path(sample.audio.name).suffix}"
+            )
+            try:
                 with sample.audio.open("rb") as source, audio_path.open("wb") as target:
                     shutil.copyfileobj(source, target)
-                feature_rows.append(extract_log_mel(audio_path))
-        except (AudioProcessingError, OSError) as error:
+            except OSError as error:
+                filename = Path(sample.audio.name).name
+                raise AudioProcessingError(
+                    f"Reference recording '{filename}' could not be found. "
+                    "Remove this recording and upload it again."
+                ) from error
+            audio_paths.append(audio_path)
+            report_progress(
+                5 + int(10 * index / len(training_samples)),
+                f"Preparing reference recording {index} of "
+                f"{len(training_samples)}…",
+            )
+
+        features_path = temporary_path / "features.npy"
+
+        def report_feature_progress(update):
+            completed = update["processed"]
+            total = update["total"]
+            report_progress(
+                15 + int(10 * completed / total),
+                f"Processing reference recording {completed} of {total}…",
+            )
+
+        try:
+            feature_messages = _run_audio_worker(
+                [
+                    "extract",
+                    "--output",
+                    str(features_path),
+                    "--inputs",
+                    *map(str, audio_paths),
+                ],
+                progress_callback=report_feature_progress,
+            )
+        except AudioWorkerInputError as error:
+            sample = training_samples[error.index]
             filename = Path(sample.audio.name).name
-            if isinstance(error, AudioProcessingError):
-                reason = str(error)
-            else:
-                reason = (
-                    "the stored file could not be found. Remove this recording "
-                    "and upload it again."
-                )
             raise AudioProcessingError(
-                f"Reference recording '{filename}' could not be processed: {reason}"
+                f"Reference recording '{filename}' could not be processed: "
+                f"{error}"
             ) from error
-        report_progress(
-            5 + int(20 * index / len(training_samples)),
-            f"Processing reference recording {index} of {len(training_samples)}…",
+        if not any(
+            message.get("type") == "complete"
+            for message in feature_messages
+        ):
+            raise RuntimeError("Audio feature worker did not finish successfully.")
+
+        labels = np.asarray(
+            [0] * len(normal_samples) + [1] * len(abnormal_samples),
+            dtype=np.float32,
         )
-    features = np.stack(feature_rows)
-    del feature_rows
-    labels = np.asarray(
-        [0] * len(normal_samples) + [1] * len(abnormal_samples),
-        dtype=np.float32,
-    )
+        labels_path = temporary_path / "labels.npy"
+        np.save(labels_path, labels, allow_pickle=False)
+        model_path = temporary_path / "classifier.keras"
 
-    report_progress(30, "Building the CNN classifier…")
-    classifier = _create_classifier()
-    callbacks = []
-    batch_size = min(TRAINING_BATCH_SIZE, len(labels))
-    if progress_callback is not None:
-        import tensorflow as tf
+        report_progress(30, "Building the CNN classifier…")
 
-        steps_per_epoch = (len(labels) + batch_size - 1) // batch_size
-        total_batches = TRAINING_EPOCHS * steps_per_epoch
-        current_epoch = {"index": 0}
+        def report_worker_progress(update):
+            report_progress(update["progress"], update["message"])
 
-        def report_epoch_start(epoch, logs):
-            current_epoch["index"] = epoch
-            report_progress(
-                32 + int(58 * epoch * steps_per_epoch / total_batches),
-                f"Training CNN — starting epoch {epoch + 1} of "
-                f"{TRAINING_EPOCHS}…",
-            )
-
-        def report_batch_end(batch, logs):
-            completed_batches = (
-                current_epoch["index"] * steps_per_epoch
-                + min(batch + 1, steps_per_epoch)
-            )
-            report_progress(
-                32 + int(58 * completed_batches / total_batches),
-                f"Training CNN — epoch {current_epoch['index'] + 1} of "
-                f"{TRAINING_EPOCHS}, batch "
-                f"{min(batch + 1, steps_per_epoch)} of {steps_per_epoch}…",
-            )
-
-        callbacks.append(tf.keras.callbacks.LambdaCallback(
-            on_train_begin=lambda logs: report_progress(
-                31,
-                "CNN ready. Starting model training…",
-            ),
-            on_epoch_begin=report_epoch_start,
-            on_train_batch_end=report_batch_end,
-            on_epoch_end=lambda epoch, logs: report_progress(
-                32 + int(
-                    58 * (epoch + 1) * steps_per_epoch / total_batches
-                ),
-                f"Training CNN — completed epoch {epoch + 1} of "
-                f"{TRAINING_EPOCHS}…",
-            ),
-        ))
-    classifier.fit(
-        features,
-        labels,
-        epochs=TRAINING_EPOCHS,
-        batch_size=batch_size,
-        shuffle=True,
-        verbose=0,
-        callbacks=callbacks,
-    )
-
-    report_progress(92, "Saving the trained model…")
-    with tempfile.TemporaryDirectory() as temporary_directory:
-        model_path = Path(temporary_directory) / "classifier.keras"
-        classifier.save(model_path)
+        training_messages = _run_audio_worker([
+            "train",
+            "--features",
+            str(features_path),
+            "--labels",
+            str(labels_path),
+            "--model",
+            str(model_path),
+            "--epochs",
+            str(TRAINING_EPOCHS),
+            "--batch-size",
+            str(TRAINING_BATCH_SIZE),
+        ], progress_callback=report_worker_progress)
+        if not any(
+            message.get("type") == "complete"
+            for message in training_messages
+        ):
+            raise RuntimeError("CNN worker did not finish successfully.")
         model_artifact = model_path.read_bytes()
 
     from django.core.files.base import ContentFile
@@ -271,12 +254,12 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
 
 
 def predict_audio(trained_model: MachineAudioModel, audio_field):
-    import tensorflow as tf
     from django.core.files.uploadedfile import UploadedFile
 
     with tempfile.TemporaryDirectory() as temporary_directory:
         audio_path = Path(temporary_directory) / "recording"
         model_path = Path(temporary_directory) / "classifier.keras"
+        features_path = Path(temporary_directory) / "features.npy"
 
         with audio_path.open("wb") as target:
             if isinstance(audio_field, UploadedFile):
@@ -292,10 +275,37 @@ def predict_audio(trained_model: MachineAudioModel, audio_field):
         with trained_model.model_file.open("rb") as source, model_path.open("wb") as target:
             shutil.copyfileobj(source, target)
 
-        features = extract_log_mel(audio_path)
-        classifier = tf.keras.models.load_model(model_path)
+        feature_messages = _run_audio_worker([
+            "extract",
+            "--output",
+            str(features_path),
+            "--inputs",
+            str(audio_path),
+        ])
+        if not any(
+            message.get("type") == "complete"
+            for message in feature_messages
+        ):
+            raise RuntimeError("Audio feature worker did not finish successfully.")
+        prediction_messages = _run_audio_worker([
+            "predict",
+            "--features",
+            str(features_path),
+            "--model",
+            str(model_path),
+        ])
+        prediction_result = next(
+            (
+                message
+                for message in prediction_messages
+                if message.get("type") == "prediction"
+            ),
+            None,
+        )
+        if prediction_result is None:
+            raise RuntimeError("CNN worker did not return a prediction.")
 
-    abnormal_score = float(classifier.predict(features[np.newaxis, ...], verbose=0)[0][0])
+    abnormal_score = float(prediction_result["abnormal_score"])
     abnormal_score = min(max(abnormal_score, 0.0), 1.0)
     normal_score = 1.0 - abnormal_score
     prediction = "abnormal" if abnormal_score >= 0.5 else "normal"

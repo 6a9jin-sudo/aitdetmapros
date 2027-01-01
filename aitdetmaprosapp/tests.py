@@ -24,6 +24,7 @@ from PIL import Image
 
 from .audio_analysis import (
     AudioProcessingError,
+    AudioWorkerInputError,
     _create_classifier,
     extract_log_mel,
     predict_audio,
@@ -1734,17 +1735,13 @@ class MachineAudioWorkflowTests(TestCase):
         )
 
     def test_training_retries_when_next_model_version_is_already_taken(self):
-        import numpy as np
-
         from django.db.models.query import QuerySet
 
-        class FakeClassifier:
-            def fit(self, *args, **kwargs):
-                pass
-
-            def save(self, path):
-                with open(path, "wb") as model_file:
-                    model_file.write(b"trained model")
+        def fake_audio_worker(arguments, progress_callback=None):
+            if arguments[0] == "train":
+                model_path = Path(arguments[arguments.index("--model") + 1])
+                model_path.write_bytes(b"trained model")
+            return [{"type": "complete"}]
 
         MachineAudioModel.objects.create(
             machine=self.machine,
@@ -1782,12 +1779,8 @@ class MachineAudioWorkflowTests(TestCase):
 
                 with (
                     patch(
-                        "aitdetmaprosapp.audio_analysis.extract_log_mel",
-                        return_value=np.zeros((64, 256, 1), dtype=np.float32),
-                    ),
-                    patch(
-                        "aitdetmaprosapp.audio_analysis._create_classifier",
-                        return_value=FakeClassifier(),
+                        "aitdetmaprosapp.audio_analysis._run_audio_worker",
+                        side_effect=fake_audio_worker,
                     ),
                     patch(
                         "django.db.models.query.QuerySet.first",
@@ -2340,20 +2333,11 @@ class MachineAudioWorkflowTests(TestCase):
                 self.assertFalse(sample.audio.storage.exists(sample.audio.name))
 
     def test_prediction_keeps_uploaded_audio_open_for_analysis_storage(self):
-        import numpy as np
-        from types import SimpleNamespace
+        def fake_audio_worker(arguments, progress_callback=None):
+            if arguments[0] == "predict":
+                return [{"type": "prediction", "abnormal_score": 0.75}]
+            return [{"type": "complete"}]
 
-        class FakeClassifier:
-            def predict(self, features, verbose=0):
-                return np.array([[0.75]], dtype=np.float32)
-
-        fake_tensorflow = SimpleNamespace(
-            keras=SimpleNamespace(
-                models=SimpleNamespace(
-                    load_model=lambda model_path: FakeClassifier(),
-                )
-            )
-        )
         model = MachineAudioModel.objects.create(
             machine=self.machine,
             model_file="",
@@ -2376,10 +2360,9 @@ class MachineAudioWorkflowTests(TestCase):
                     content_type="audio/wav",
                 )
                 with (
-                    patch.dict("sys.modules", {"tensorflow": fake_tensorflow}),
                     patch(
-                        "aitdetmaprosapp.audio_analysis.extract_log_mel",
-                        return_value=np.zeros((64, 256, 1), dtype=np.float32),
+                        "aitdetmaprosapp.audio_analysis._run_audio_worker",
+                        side_effect=fake_audio_worker,
                     ),
                 ):
                     prediction, normal_score, abnormal_score = predict_audio(
@@ -2686,54 +2669,38 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
         )
 
     def test_ajax_training_reports_progress_saves_model_and_allows_testing(self):
-        import numpy as np
-        from types import SimpleNamespace
-
         training_started = threading.Event()
         continue_training = threading.Event()
         batch_sizes = []
 
-        class FakeLambdaCallback:
-            def __init__(
-                self,
-                on_train_begin=None,
-                on_epoch_begin=None,
-                on_train_batch_end=None,
-                on_epoch_end=None,
-            ):
-                self.on_train_begin = on_train_begin
-                self.on_epoch_begin = on_epoch_begin
-                self.on_train_batch_end = on_train_batch_end
-                self.on_epoch_end = on_epoch_end
+        def fake_audio_worker(arguments, progress_callback=None):
+            if arguments[0] != "train":
+                return [{"type": "complete"}]
 
-        class FakeClassifier:
-            def fit(self, *args, callbacks=(), **kwargs):
-                batch_sizes.append(kwargs["batch_size"])
-                for callback in callbacks:
-                    if callback.on_train_begin:
-                        callback.on_train_begin({})
-                    if callback.on_epoch_begin:
-                        callback.on_epoch_begin(0, {})
-                    if callback.on_train_batch_end:
-                        callback.on_train_batch_end(0, {})
-                training_started.set()
-                if not continue_training.wait(timeout=5):
-                    raise TimeoutError("Test training was not released.")
-                for callback in callbacks:
-                    if callback.on_train_batch_end:
-                        callback.on_train_batch_end(1, {})
-                    if callback.on_epoch_end:
-                        callback.on_epoch_end(0, {})
+            batch_sizes.append(
+                int(arguments[arguments.index("--batch-size") + 1])
+            )
+            model_path = Path(arguments[arguments.index("--model") + 1])
+            model_path.write_bytes(b"trained model")
+            if progress_callback is not None:
+                progress_callback({
+                    "progress": 31,
+                    "message": "CNN ready. Starting model training…",
+                })
+                progress_callback({
+                    "progress": 33,
+                    "message": "Training CNN — epoch 1 of 1, batch 1 of 5…",
+                })
+            training_started.set()
+            if not continue_training.wait(timeout=5):
+                raise TimeoutError("Test training was not released.")
+            if progress_callback is not None:
+                progress_callback({
+                    "progress": 90,
+                    "message": "Training CNN — completed epoch 1 of 1…",
+                })
+            return [{"type": "complete"}]
 
-            def save(self, path):
-                with open(path, "wb") as model_file:
-                    model_file.write(b"trained model")
-
-        fake_tensorflow = SimpleNamespace(
-            keras=SimpleNamespace(
-                callbacks=SimpleNamespace(LambdaCallback=FakeLambdaCallback),
-            ),
-        )
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
                 self._add_training_samples()
@@ -2747,15 +2714,10 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                         StorageWithoutPath(location=media_root),
                     ),
                     patch(
-                        "aitdetmaprosapp.audio_analysis.extract_log_mel",
-                        return_value=np.zeros((64, 256, 1), dtype=np.float32),
-                    ),
-                    patch(
-                        "aitdetmaprosapp.audio_analysis._create_classifier",
-                        return_value=FakeClassifier(),
+                        "aitdetmaprosapp.audio_analysis._run_audio_worker",
+                        side_effect=fake_audio_worker,
                     ),
                     patch("aitdetmaprosapp.audio_analysis.TRAINING_EPOCHS", 1),
-                    patch.dict("sys.modules", {"tensorflow": fake_tensorflow}),
                 ):
                     response = self.client.post(
                         self.machine_url,
@@ -2850,8 +2812,11 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
             with override_settings(MEDIA_ROOT=media_root):
                 self._add_training_samples()
                 with patch(
-                    "aitdetmaprosapp.audio_analysis.extract_log_mel",
-                    side_effect=AudioProcessingError("This recording is invalid."),
+                    "aitdetmaprosapp.audio_analysis._run_audio_worker",
+                    side_effect=AudioWorkerInputError(
+                        0,
+                        "This recording is invalid.",
+                    ),
                 ):
                     response = self.client.post(
                         self.machine_url,
