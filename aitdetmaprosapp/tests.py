@@ -24,6 +24,7 @@ from PIL import Image
 
 from .audio_analysis import (
     AudioProcessingError,
+    _create_classifier,
     extract_log_mel,
     predict_audio,
     train_machine_model,
@@ -2536,6 +2537,7 @@ class MachineAudioWorkflowTests(TestCase):
     def test_audio_features_and_cnn_training_round_trip(self):
         import numpy as np
         import soundfile
+        import tensorflow as tf
 
         sample_rate = 22050
         time = np.arange(sample_rate * 2) / sample_rate
@@ -2570,13 +2572,25 @@ class MachineAudioWorkflowTests(TestCase):
                 self.assertEqual(features.shape, (64, 256, 1))
                 self.assertTrue(np.isfinite(features).all())
 
+                classifier = _create_classifier()
+                first_convolution = next(
+                    layer
+                    for layer in classifier.layers
+                    if isinstance(layer, tf.keras.layers.Conv2D)
+                )
+                self.assertEqual(
+                    tuple(first_convolution.input.shape[1:3]),
+                    (32, 128),
+                )
+                del classifier
+
                 progress_updates = []
                 trained_model = train_machine_model(
                     self.machine,
                     progress_callback=progress_updates.append,
                 )
                 self.assertTrue(any(
-                    "batch 1 of 2" in update["message"]
+                    "batch 1 of 5" in update["message"]
                     for update in progress_updates
                 ))
                 self.assertTrue(any(
@@ -2677,6 +2691,7 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
 
         training_started = threading.Event()
         continue_training = threading.Event()
+        batch_sizes = []
 
         class FakeLambdaCallback:
             def __init__(
@@ -2693,6 +2708,7 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
 
         class FakeClassifier:
             def fit(self, *args, callbacks=(), **kwargs):
+                batch_sizes.append(kwargs["batch_size"])
                 for callback in callbacks:
                     if callback.on_train_begin:
                         callback.on_train_begin({})
@@ -2756,7 +2772,7 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                         MachineAudioTrainingJob.Status.RUNNING,
                     )
                     self.assertGreater(running_status["progress"], 30)
-                    self.assertIn("batch 1 of 2", running_status["message"])
+                    self.assertIn("batch 1 of 5", running_status["message"])
 
                     continue_training.set()
                     completed_status = self._wait_for_job(status_url)
@@ -2765,6 +2781,7 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                     completed_status["status"],
                     MachineAudioTrainingJob.Status.COMPLETED,
                 )
+                self.assertEqual(batch_sizes, [2])
                 trained_model = MachineAudioModel.objects.get(
                     machine=self.machine,
                 )

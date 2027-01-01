@@ -14,6 +14,7 @@ FRAME_COUNT = 256
 MAX_CLIP_SECONDS = 6
 MIN_SAMPLES_PER_CLASS = 5
 TRAINING_EPOCHS = 10
+TRAINING_BATCH_SIZE = 2
 
 
 class AudioProcessingError(ValueError):
@@ -93,13 +94,14 @@ def _create_classifier():
     tf.keras.utils.set_random_seed(42)
     model = tf.keras.Sequential([
         tf.keras.layers.Input(shape=(MEL_BANDS, FRAME_COUNT, 1)),
+        tf.keras.layers.AveragePooling2D(pool_size=2),
+        tf.keras.layers.Conv2D(8, 3, padding="same", activation="relu"),
+        tf.keras.layers.MaxPooling2D(),
         tf.keras.layers.Conv2D(16, 3, padding="same", activation="relu"),
         tf.keras.layers.MaxPooling2D(),
         tf.keras.layers.Conv2D(32, 3, padding="same", activation="relu"),
-        tf.keras.layers.MaxPooling2D(),
-        tf.keras.layers.Conv2D(64, 3, padding="same", activation="relu"),
         tf.keras.layers.GlobalAveragePooling2D(),
-        tf.keras.layers.Dense(32, activation="relu"),
+        tf.keras.layers.Dense(16, activation="relu"),
         tf.keras.layers.Dropout(0.25),
         tf.keras.layers.Dense(1, activation="sigmoid"),
     ])
@@ -162,6 +164,7 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
             f"Processing reference recording {index} of {len(training_samples)}…",
         )
     features = np.stack(feature_rows)
+    del feature_rows
     labels = np.asarray(
         [0] * len(normal_samples) + [1] * len(abnormal_samples),
         dtype=np.float32,
@@ -170,7 +173,7 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
     report_progress(30, "Building the CNN classifier…")
     classifier = _create_classifier()
     callbacks = []
-    batch_size = min(8, len(labels))
+    batch_size = min(TRAINING_BATCH_SIZE, len(labels))
     if progress_callback is not None:
         import tensorflow as tf
 
