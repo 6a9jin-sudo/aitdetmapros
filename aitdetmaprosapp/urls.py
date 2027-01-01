@@ -31,6 +31,11 @@ urlpatterns = [
         name="machine_profile_analyze",
     ),
     path(
+        "machine-profiles/<int:machine_id>/training/<int:job_id>/",
+        views.machine_audio_training_status,
+        name="machine_audio_training_status",
+    ),
+    path(
         "machine-analysis/<int:analysis_id>/report/",
         views.machine_analysis_report,
         name="machine_analysis_report",

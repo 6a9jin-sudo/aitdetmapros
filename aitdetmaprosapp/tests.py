@@ -1,6 +1,8 @@
 from io import BytesIO
 import os
 import tempfile
+import threading
+import time
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -10,7 +12,12 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import (
+    SimpleTestCase,
+    TestCase,
+    TransactionTestCase,
+    override_settings,
+)
 from django.urls import reverse
 from PIL import Image
 
@@ -33,6 +40,7 @@ from .models import (
     MachineAudioAnalysis,
     MachineAudioModel,
     MachineAudioSample,
+    MachineAudioTrainingJob,
     MachineProfile,
     MachineProfileRating,
     UserProfile,
@@ -2434,9 +2442,17 @@ class MachineAudioWorkflowTests(TestCase):
                 self.assertEqual(features.shape, (64, 256, 1))
                 self.assertTrue(np.isfinite(features).all())
 
+                progress_updates = []
                 with patch("aitdetmaprosapp.audio_analysis.TRAINING_EPOCHS", 1):
-                    trained_model = train_machine_model(self.machine)
+                    trained_model = train_machine_model(
+                        self.machine,
+                        progress_callback=progress_updates.append,
+                    )
 
+                self.assertTrue(any(
+                    "epoch 1 of 1" in update["message"]
+                    for update in progress_updates
+                ))
                 self.assertEqual(trained_model.normal_sample_count, 5)
                 self.assertEqual(trained_model.abnormal_sample_count, 5)
                 prediction, normal_score, abnormal_score = predict_audio(
@@ -2455,3 +2471,211 @@ class MachineAudioWorkflowTests(TestCase):
             soundfile.write(path, np.zeros(22050, dtype=np.float32), 22050)
             with self.assertRaises(AudioProcessingError):
                 extract_log_mel(path)
+
+
+class MachineAudioTrainingJobTests(TransactionTestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="training-owner@example.com",
+            email="training-owner@example.com",
+            password="NotTheSamePass-487!",
+        )
+        self.machine = MachineProfile.objects.create(
+            user=self.user,
+            name="Training Test Press",
+            description="Machine used to test background model training.",
+        )
+        UserProfile.objects.create(
+            user=self.user,
+            phone="+14155552673",
+            company="Example Company",
+            role="Maintenance Technician",
+        )
+        self.client.force_login(self.user)
+        self.machine_url = reverse(
+            "machine_profile_detail",
+            kwargs={"machine_id": self.machine.pk},
+        )
+
+    def _add_training_samples(self):
+        for label in ("normal", "abnormal"):
+            for index in range(5):
+                sample = MachineAudioSample(
+                    machine=self.machine,
+                    user=self.user,
+                    label=label,
+                )
+                sample.audio.save(
+                    f"{label}-{index}.wav",
+                    ContentFile(b"reference audio"),
+                    save=True,
+                )
+
+    def _wait_for_job(self, status_url):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            response = self.client.get(status_url)
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            if result["status"] in {
+                MachineAudioTrainingJob.Status.COMPLETED,
+                MachineAudioTrainingJob.Status.FAILED,
+            }:
+                return result
+            time.sleep(0.01)
+        self.fail("The machine audio training job did not finish in time.")
+
+    def test_ajax_training_reports_progress_saves_model_and_allows_testing(self):
+        import numpy as np
+        from types import SimpleNamespace
+
+        training_started = threading.Event()
+        continue_training = threading.Event()
+
+        class FakeLambdaCallback:
+            def __init__(self, on_epoch_end):
+                self.on_epoch_end = on_epoch_end
+
+        class FakeClassifier:
+            def fit(self, *args, callbacks=(), **kwargs):
+                for callback in callbacks:
+                    callback.on_epoch_end(0, {})
+                training_started.set()
+                if not continue_training.wait(timeout=5):
+                    raise TimeoutError("Test training was not released.")
+
+            def save(self, path):
+                with open(path, "wb") as model_file:
+                    model_file.write(b"trained model")
+
+        fake_tensorflow = SimpleNamespace(
+            keras=SimpleNamespace(
+                callbacks=SimpleNamespace(LambdaCallback=FakeLambdaCallback),
+            ),
+        )
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self._add_training_samples()
+                training_page = self.client.get(self.machine_url)
+                self.assertContains(training_page, "data-training-form")
+                self.assertContains(training_page, "data-loading-kicker")
+                with (
+                    patch(
+                        "aitdetmaprosapp.audio_analysis.extract_log_mel",
+                        return_value=np.zeros((64, 256, 1), dtype=np.float32),
+                    ),
+                    patch(
+                        "aitdetmaprosapp.audio_analysis._create_classifier",
+                        return_value=FakeClassifier(),
+                    ),
+                    patch("aitdetmaprosapp.audio_analysis.TRAINING_EPOCHS", 1),
+                    patch.dict("sys.modules", {"tensorflow": fake_tensorflow}),
+                ):
+                    response = self.client.post(
+                        self.machine_url,
+                        {"action": "train"},
+                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                        HTTP_ACCEPT="application/json",
+                    )
+                    self.assertEqual(response.status_code, 202)
+                    status_url = response.json()["status_url"]
+                    self.assertTrue(training_started.wait(timeout=5))
+                    running_status = self.client.get(status_url).json()
+                    self.assertEqual(
+                        running_status["status"],
+                        MachineAudioTrainingJob.Status.RUNNING,
+                    )
+                    self.assertGreater(running_status["progress"], 0)
+
+                    continue_training.set()
+                    completed_status = self._wait_for_job(status_url)
+
+                self.assertEqual(
+                    completed_status["status"],
+                    MachineAudioTrainingJob.Status.COMPLETED,
+                )
+                trained_model = MachineAudioModel.objects.get(
+                    machine=self.machine,
+                )
+                self.assertTrue(trained_model.model_file.storage.exists(
+                    trained_model.model_file.name,
+                ))
+                self.assertEqual(
+                    completed_status["redirect_url"],
+                    self.machine_url,
+                )
+                self.assertContains(
+                    self.client.get(self.machine_url),
+                    "data-analysis-form",
+                )
+
+                analyze_url = reverse(
+                    "machine_profile_analyze",
+                    kwargs={"machine_id": self.machine.pk},
+                )
+                with patch(
+                    "aitdetmaprosapp.views.predict_audio",
+                    return_value=("normal", 0.9, 0.1),
+                ):
+                    analysis_response = self.client.post(
+                        analyze_url,
+                        {
+                            "action": "analyze",
+                            "audio": SimpleUploadedFile(
+                                "test-recording.wav",
+                                b"recording",
+                                content_type="audio/wav",
+                            ),
+                        },
+                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                        HTTP_ACCEPT="application/json",
+                    )
+                self.assertEqual(analysis_response.status_code, 200)
+                self.assertEqual(
+                    MachineAudioAnalysis.objects.get(
+                        machine=self.machine,
+                    ).model_id,
+                    trained_model.pk,
+                )
+
+    def test_ajax_training_exposes_invalid_reference_audio_error(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self._add_training_samples()
+                with patch(
+                    "aitdetmaprosapp.audio_analysis.extract_log_mel",
+                    side_effect=AudioProcessingError("This recording is invalid."),
+                ):
+                    response = self.client.post(
+                        self.machine_url,
+                        {"action": "train"},
+                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                        HTTP_ACCEPT="application/json",
+                    )
+                    self.assertEqual(response.status_code, 202)
+                    result = self._wait_for_job(response.json()["status_url"])
+
+        self.assertEqual(result["status"], MachineAudioTrainingJob.Status.FAILED)
+        self.assertIn("invalid", result["error"])
+
+    def test_training_status_is_restricted_to_machine_owner(self):
+        job = MachineAudioTrainingJob.objects.create(
+            machine=self.machine,
+            user=self.user,
+        )
+        other_user = User.objects.create_user(
+            username="other-training-user@example.com",
+            email="other-training-user@example.com",
+            password="NotTheSamePass-488!",
+        )
+        self.client.force_login(other_user)
+
+        response = self.client.get(reverse(
+            "machine_audio_training_status",
+            kwargs={
+                "machine_id": self.machine.pk,
+                "job_id": job.pk,
+            },
+        ))
+
+        self.assertEqual(response.status_code, 403)

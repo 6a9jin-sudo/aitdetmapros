@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#08080B">
     <title>{{ machine.name }} | Machine Audio | AITDETMAPROS</title>
     <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
-    <script src="{% static 'js/machine-audio.js' %}?v=4" defer></script>
+    <script src="{% static 'js/machine-audio.js' %}?v=5" defer></script>
     <script src="{% static 'js/motion.js' %}?v=5" defer></script>
     <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
 </head>
@@ -136,7 +136,7 @@
                     </span>
                 </div>
 
-                <form method="post">
+                <form method="post" data-training-form>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="train">
                     <button class="primary-button machine-submit"
@@ -144,6 +144,10 @@
                             {% if sample_counts.normal < 5 or sample_counts.abnormal < 5 %}disabled{% endif %}>
                         {% if trained_model %}Train a new model version{% else %}Train machine model{% endif %}
                     </button>
+                    <p class="machine-analysis-feedback"
+                       data-training-feedback
+                       role="alert"
+                       hidden></p>
                 </form>
 
                 {% if trained_model %}
@@ -340,12 +344,14 @@
                  aria-valuenow="0">
                 <span data-analysis-percent>0%</span>
             </div>
-            <p class="machine-loading-kicker">AI SOUND ANALYSIS</p>
+            <p class="machine-loading-kicker" data-loading-kicker>AI SOUND ANALYSIS</p>
             <h2 id="machine-loading-title">Analyzing your machine</h2>
             <p id="machine-loading-message" data-analysis-status role="status" aria-live="polite">
                 Preparing your recording…
             </p>
-            <span class="machine-loading-caption">Please keep this page open while we process your sound.</span>
+            <span class="machine-loading-caption" data-loading-caption>
+                Please keep this page open while we process your sound.
+            </span>
         </div>
     </div>
 </body>

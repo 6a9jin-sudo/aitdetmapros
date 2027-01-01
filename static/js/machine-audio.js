@@ -342,3 +342,152 @@
         request.send(new FormData(form));
     });
 })();
+
+(() => {
+    const form = document.querySelector("[data-training-form]");
+    const overlay = document.querySelector("[data-analysis-loader]");
+    const ring = document.querySelector("[data-analysis-ring]");
+    const percentLabel = document.querySelector("[data-analysis-percent]");
+    const status = document.querySelector("[data-analysis-status]");
+    const feedback = document.querySelector("[data-training-feedback]");
+    const title = document.querySelector("#machine-loading-title");
+    const kicker = document.querySelector("[data-loading-kicker]");
+    const caption = document.querySelector("[data-loading-caption]");
+
+    if (
+        !form || !overlay || !ring || !percentLabel || !status || !feedback
+        || !title || !kicker || !caption
+    ) {
+        return;
+    }
+
+    const submitButton = form.querySelector('button[type="submit"]');
+    const loadingCard = overlay.querySelector(".machine-loading-card");
+    let previousFocus = null;
+
+    if (loadingCard) {
+        loadingCard.tabIndex = -1;
+    }
+
+    function updateProgress(value) {
+        const progress = Math.max(0, Math.min(100, Math.round(value)));
+        ring.style.setProperty("--progress", `${progress * 3.6}deg`);
+        percentLabel.textContent = `${progress}%`;
+        ring.setAttribute("aria-valuenow", String(progress));
+    }
+
+    function showLoader() {
+        previousFocus = document.activeElement;
+        kicker.textContent = "CNN MODEL TRAINING";
+        title.textContent = "Learning this machine's sound";
+        caption.textContent = "Keep this page open while the recordings are learned.";
+        status.textContent = "Starting model training…";
+        updateProgress(0);
+        overlay.hidden = false;
+        document.body.classList.add("machine-is-processing");
+        if (loadingCard) {
+            loadingCard.focus();
+        }
+    }
+
+    function hideLoader() {
+        overlay.hidden = true;
+        document.body.classList.remove("machine-is-processing");
+        kicker.textContent = "AI SOUND ANALYSIS";
+        title.textContent = "Analyzing your machine";
+        caption.textContent = "Please keep this page open while we process your sound.";
+        updateProgress(0);
+        if (submitButton) {
+            submitButton.disabled = false;
+        }
+        if (previousFocus && document.contains(previousFocus)) {
+            previousFocus.focus();
+        }
+        previousFocus = null;
+    }
+
+    async function readJsonResponse(response) {
+        if (response.redirected) {
+            throw new Error("Your sign-in session expired. Sign in again, then retry training.");
+        }
+
+        let data;
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error(`Training couldn't continue (HTTP ${response.status}). Please retry.`);
+        }
+        if (!response.ok) {
+            throw new Error(data.message || `Training couldn't continue (HTTP ${response.status}).`);
+        }
+        return data;
+    }
+
+    function wait(milliseconds) {
+        return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+    }
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        feedback.hidden = true;
+        feedback.textContent = "";
+        if (submitButton) {
+            submitButton.disabled = true;
+        }
+        showLoader();
+
+        try {
+            const startResponse = await fetch(form.action || window.location.href, {
+                method: form.method || "POST",
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest",
+                    Accept: "application/json",
+                },
+                body: new FormData(form),
+                credentials: "same-origin",
+            });
+            const job = await readJsonResponse(startResponse);
+            if (!job.status_url) {
+                throw new Error("The server did not return a training status URL. Please retry.");
+            }
+
+            while (true) {
+                let statusResponse;
+                try {
+                    statusResponse = await fetch(job.status_url, {
+                        headers: { Accept: "application/json" },
+                        credentials: "same-origin",
+                    });
+                } catch {
+                    status.textContent = "Connection interrupted. Reconnecting to training…";
+                    await wait(2500);
+                    continue;
+                }
+
+                const jobStatus = await readJsonResponse(statusResponse);
+                updateProgress(jobStatus.progress);
+                status.textContent = jobStatus.message || "The model is learning your recordings…";
+
+                if (jobStatus.status === "completed") {
+                    status.textContent = "Training complete. Opening the trained model…";
+                    updateProgress(100);
+                    window.setTimeout(() => {
+                        window.location.assign(jobStatus.redirect_url);
+                    }, 450);
+                    return;
+                }
+                if (jobStatus.status === "failed") {
+                    throw new Error(jobStatus.error || "Training failed. Please retry.");
+                }
+
+                await wait(900);
+            }
+        } catch (error) {
+            hideLoader();
+            feedback.textContent = error instanceof Error
+                ? error.message
+                : "Training failed. Please retry.";
+            feedback.hidden = false;
+        }
+    });
+})();

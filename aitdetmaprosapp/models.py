@@ -126,6 +126,55 @@ class MachineAudioModel(models.Model):
         return f"{self.machine.name} audio model v{self.version}"
 
 
+class MachineAudioTrainingJob(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    machine = models.ForeignKey(
+        MachineProfile,
+        on_delete=models.CASCADE,
+        related_name="audio_training_jobs",
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="machine_audio_training_jobs",
+    )
+    trained_model = models.ForeignKey(
+        MachineAudioModel,
+        on_delete=models.SET_NULL,
+        related_name="training_jobs",
+        blank=True,
+        null=True,
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.QUEUED,
+    )
+    progress = models.PositiveSmallIntegerField(default=0)
+    stage = models.CharField(max_length=200, blank=True)
+    error_message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["machine"],
+                condition=models.Q(status__in=["queued", "running"]),
+                name="unique_active_machine_audio_training",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.machine.name} training job ({self.get_status_display()})"
+
+
 class MachineAudioAnalysis(models.Model):
     class Prediction(models.TextChoices):
         NORMAL = "normal", "Likely normal"

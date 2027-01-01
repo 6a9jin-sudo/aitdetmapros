@@ -111,7 +111,15 @@ def _create_classifier():
     return model
 
 
-def train_machine_model(machine: MachineProfile):
+def train_machine_model(machine: MachineProfile, progress_callback=None):
+    def report_progress(progress, message):
+        if progress_callback is not None:
+            progress_callback({
+                "progress": progress,
+                "message": message,
+            })
+
+    training_revision = machine.audio_revision
     samples = list(machine.audio_samples.all())
     normal_samples = [sample for sample in samples if sample.label == "normal"]
     abnormal_samples = [sample for sample in samples if sample.label == "abnormal"]
@@ -126,7 +134,8 @@ def train_machine_model(machine: MachineProfile):
         )
 
     feature_rows = []
-    for sample in normal_samples + abnormal_samples:
+    training_samples = normal_samples + abnormal_samples
+    for index, sample in enumerate(training_samples, start=1):
         try:
             feature_rows.append(extract_log_mel(sample.audio.path))
         except AudioProcessingError as error:
@@ -134,13 +143,28 @@ def train_machine_model(machine: MachineProfile):
             raise AudioProcessingError(
                 f"Reference recording '{filename}' could not be processed: {error}"
             ) from error
+        report_progress(
+            5 + int(20 * index / len(training_samples)),
+            f"Processing reference recording {index} of {len(training_samples)}…",
+        )
     features = np.stack(feature_rows)
     labels = np.asarray(
         [0] * len(normal_samples) + [1] * len(abnormal_samples),
         dtype=np.float32,
     )
 
+    report_progress(30, "Building the CNN classifier…")
     classifier = _create_classifier()
+    callbacks = []
+    if progress_callback is not None:
+        import tensorflow as tf
+
+        callbacks.append(tf.keras.callbacks.LambdaCallback(
+            on_epoch_end=lambda epoch, logs: report_progress(
+                30 + int(60 * (epoch + 1) / TRAINING_EPOCHS),
+                f"Training CNN — epoch {epoch + 1} of {TRAINING_EPOCHS}…",
+            ),
+        ))
     classifier.fit(
         features,
         labels,
@@ -148,8 +172,10 @@ def train_machine_model(machine: MachineProfile):
         batch_size=min(8, len(labels)),
         shuffle=True,
         verbose=0,
+        callbacks=callbacks,
     )
 
+    report_progress(92, "Saving the trained model…")
     with tempfile.TemporaryDirectory() as temporary_directory:
         model_path = Path(temporary_directory) / "classifier.keras"
         classifier.save(model_path)
@@ -161,13 +187,19 @@ def train_machine_model(machine: MachineProfile):
         version = None
         try:
             with transaction.atomic():
-                MachineProfile.objects.select_for_update().get(pk=machine.pk)
-                latest = machine.audio_models.order_by("-version").first()
+                locked_machine = MachineProfile.objects.select_for_update().get(
+                    pk=machine.pk,
+                )
+                if locked_machine.audio_revision != training_revision:
+                    raise AudioProcessingError(
+                        "Reference recordings changed during training. Train the model again."
+                    )
+                latest = locked_machine.audio_models.order_by("-version").first()
                 version = latest.version + 1 if latest else 1
                 trained_model = MachineAudioModel(
-                    machine=machine,
+                    machine=locked_machine,
                     version=version,
-                    audio_revision=machine.audio_revision,
+                    audio_revision=training_revision,
                     normal_sample_count=len(normal_samples),
                     abnormal_sample_count=len(abnormal_samples),
                 )
@@ -177,6 +209,7 @@ def train_machine_model(machine: MachineProfile):
                     ContentFile(model_artifact),
                     save=True,
                 )
+            report_progress(98, "Model saved. Finalizing training…")
             return trained_model
         except IntegrityError:
             if (

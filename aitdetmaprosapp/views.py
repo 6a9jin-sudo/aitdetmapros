@@ -1,5 +1,7 @@
 import logging
 import mimetypes
+import threading
+from datetime import timedelta
 
 from django.conf import settings
 from django.http import FileResponse, HttpResponseForbidden, JsonResponse
@@ -10,7 +12,13 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
-from django.db import DatabaseError, transaction
+from django.views.decorators.http import require_GET
+from django.db import (
+    DatabaseError,
+    IntegrityError,
+    close_old_connections,
+    transaction,
+)
 from django.db.models import Avg, Count, F, FloatField, Value
 from django.db.models.functions import Coalesce
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
@@ -20,6 +28,7 @@ from django.utils import timezone
 from .models import (
     MachineAudioAnalysis,
     MachineAudioSample,
+    MachineAudioTrainingJob,
     MachineProfile,
     MachineProfileRating,
     UserProfile,
@@ -52,6 +61,137 @@ MACHINE_OPERATOR = "Machine Operator"
 
 def _user_role(user):
     return UserProfile.objects.filter(user=user).values_list("role", flat=True).first()
+
+
+def _update_training_job(job_id, **changes):
+    changes["updated_at"] = timezone.now()
+    MachineAudioTrainingJob.objects.filter(pk=job_id).update(**changes)
+
+
+def _run_machine_audio_training(job_id):
+    close_old_connections()
+    try:
+        job = MachineAudioTrainingJob.objects.select_related("machine").get(
+            pk=job_id,
+        )
+        _update_training_job(
+            job_id,
+            status=MachineAudioTrainingJob.Status.RUNNING,
+            progress=1,
+            stage="Preparing labeled recordings…",
+        )
+
+        def report_progress(update):
+            _update_training_job(
+                job_id,
+                progress=update["progress"],
+                stage=update["message"],
+            )
+
+        try:
+            trained_model = train_machine_model(
+                job.machine,
+                progress_callback=report_progress,
+            )
+        except (AudioProcessingError, InsufficientTrainingData) as error:
+            _update_training_job(
+                job_id,
+                status=MachineAudioTrainingJob.Status.FAILED,
+                stage="Training could not finish",
+                error_message=str(error),
+            )
+        except Exception:
+            logger.exception("Machine audio training job %s failed.", job_id)
+            _update_training_job(
+                job_id,
+                status=MachineAudioTrainingJob.Status.FAILED,
+                stage="Training failed",
+                error_message=(
+                    "The server could not finish training. Please retry; "
+                    "if this continues, contact the administrator."
+                ),
+            )
+        else:
+            _update_training_job(
+                job_id,
+                status=MachineAudioTrainingJob.Status.COMPLETED,
+                progress=100,
+                stage="Training complete",
+                trained_model=trained_model,
+                error_message="",
+            )
+    except Exception:
+        logger.exception("Could not run machine audio training job %s.", job_id)
+        try:
+            _update_training_job(
+                job_id,
+                status=MachineAudioTrainingJob.Status.FAILED,
+                stage="Training failed",
+                error_message=(
+                    "The server could not start or finish training. "
+                    "Please retry; if this continues, contact the administrator."
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "Could not save the failure status for training job %s.",
+                job_id,
+            )
+    finally:
+        close_old_connections()
+
+
+def _training_job_status_url(machine_id, job_id):
+    return reverse(
+        "machine_audio_training_status",
+        kwargs={"machine_id": machine_id, "job_id": job_id},
+    )
+
+
+def _start_machine_audio_training(machine, user):
+    try:
+        job = MachineAudioTrainingJob.objects.create(
+            machine=machine,
+            user=user,
+            stage="Preparing labeled recordings…",
+        )
+    except IntegrityError:
+        active_job = MachineAudioTrainingJob.objects.filter(
+            machine=machine,
+            status__in=[
+                MachineAudioTrainingJob.Status.QUEUED,
+                MachineAudioTrainingJob.Status.RUNNING,
+            ],
+        ).first()
+        if active_job is None:
+            raise
+        job = active_job
+    else:
+        worker = threading.Thread(
+            target=_run_machine_audio_training,
+            args=(job.pk,),
+            daemon=True,
+        )
+        try:
+            worker.start()
+        except RuntimeError:
+            logger.exception("Could not start machine audio training job %s.", job.pk)
+            _update_training_job(
+                job.pk,
+                status=MachineAudioTrainingJob.Status.FAILED,
+                stage="Training could not start",
+                error_message="The server is busy. Please retry training.",
+            )
+            return JsonResponse(
+                {"message": "The server is busy. Please retry training."},
+                status=503,
+            )
+
+    response = JsonResponse({
+        "status_url": _training_job_status_url(machine.pk, job.pk),
+    }, status=202)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 # ==========================================
@@ -192,6 +332,8 @@ def machine_profile_detail(request, machine_id):
                 return HttpResponseForbidden(
                     "Only the maintenance technician who created this profile can train its model."
                 )
+            if request.headers.get("x-requested-with") == "XMLHttpRequest":
+                return _start_machine_audio_training(machine, request.user)
             try:
                 trained_model = train_machine_model(machine)
             except (AudioProcessingError, InsufficientTrainingData) as error:
@@ -584,6 +726,54 @@ def user_login(request):
 # ==========================================
 # LOGOUT
 # ==========================================
+
+@login_required
+@require_GET
+def machine_audio_training_status(request, machine_id, job_id):
+    machine = get_object_or_404(MachineProfile, pk=machine_id)
+    if machine.user_id != request.user.pk:
+        return HttpResponseForbidden(
+            "Only the maintenance technician who created this profile can view its training status."
+        )
+    job = get_object_or_404(
+        MachineAudioTrainingJob,
+        pk=job_id,
+        machine=machine,
+        user=request.user,
+    )
+    if (
+        job.status in {
+            MachineAudioTrainingJob.Status.QUEUED,
+            MachineAudioTrainingJob.Status.RUNNING,
+        }
+        and job.updated_at < timezone.now() - timedelta(minutes=10)
+    ):
+        _update_training_job(
+            job.pk,
+            status=MachineAudioTrainingJob.Status.FAILED,
+            stage="Training stopped unexpectedly",
+            error_message=(
+                "Training stopped before it could finish. Please retry; "
+                "if this continues, contact the administrator."
+            ),
+        )
+        job.refresh_from_db()
+
+    result = {
+        "status": job.status,
+        "progress": job.progress,
+        "message": job.stage,
+        "error": job.error_message,
+    }
+    if job.status == MachineAudioTrainingJob.Status.COMPLETED:
+        result["redirect_url"] = reverse(
+            "machine_profile_detail",
+            kwargs={"machine_id": machine.pk},
+        )
+    response = JsonResponse(result)
+    response["Cache-Control"] = "no-store"
+    return response
+
 
 @login_required
 @require_POST

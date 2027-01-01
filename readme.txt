@@ -228,14 +228,21 @@ and set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET
 as private Render environment variables. Image uploads use Cloudinary when all
 three are configured; otherwise local development uses MEDIA_ROOT. Existing
 local uploads are not copied automatically, so re-upload them after enabling
-Cloudinary. Audio and model files still use local storage.
+Cloudinary. Audio and model files still use local storage. Training runs as a
+background task with database-backed status and real sample/epoch progress;
+the browser polls that status while training continues. Keep Render's web
+service at one Gunicorn worker and limit TensorFlow threads on free instances.
+On a persistent database, jobs left active by an instance restart are reported
+as failed after ten minutes so they can be retried. Render's default local
+SQLite database and local audio/model files are ephemeral and can be cleared
+when the instance restarts.
 
 The local SQLite database and its superusers are not published with the source
 code. To create an administrator on Render, set DJANGO_BOOTSTRAP_ADMIN_EMAIL
 and DJANGO_BOOTSTRAP_ADMIN_PASSWORD as private service environment variables.
 Use this start command:
 
-    python manage.py migrate && python manage.py bootstrap_admin && gunicorn aitdetmapros.wsgi:application
+    python manage.py migrate && python manage.py bootstrap_admin && gunicorn aitdetmapros.wsgi:application --workers 1 --threads 2
 
 The command creates an active superuser only when the configured email is
 unused. It never promotes a regular account or changes an existing
