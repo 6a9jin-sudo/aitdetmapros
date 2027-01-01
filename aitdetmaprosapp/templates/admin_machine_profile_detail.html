@@ -1,0 +1,155 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ machine.name }} | Machine Details</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+<body class="admin-body">
+    <div class="background-bubble bubble-one"></div>
+    <div class="background-bubble bubble-two"></div>
+    <div class="dashboard-layout">
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <span class="logo-icon">A</span>
+                <div><strong>AITDETMAPROS</strong><small>CONTROL</small></div>
+            </div>
+            <div class="sidebar-label">MAIN MENU</div>
+            <a href="{% url 'admin_dashboard' %}" class="side-link"><span>⌂</span> Dashboard</a>
+            <a href="{% url 'admin_users' %}" class="side-link"><span>♙</span> User Management</a>
+            <a href="{% url 'admin_machine_profiles' %}" class="side-link active"><span>⚙</span> Machine Profiles</a>
+            <div class="sidebar-bottom">
+                <div class="admin-profile">
+                    <div class="profile-avatar">A</div>
+                    <div><strong>Administrator</strong><small>System Control</small></div>
+                </div>
+                <form method="POST" action="{% url 'admin_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-button">↪ Logout</button>
+                </form>
+            </div>
+        </aside>
+
+        <main class="dashboard-main">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">GLOBAL MACHINE RECORD</p>
+                    <h1>{{ machine.name }}<span>.</span></h1>
+                </div>
+                <div class="action-buttons">
+                    <a href="{% url 'admin_machine_profiles' %}" class="edit-button">← All Profiles</a>
+                    <a href="{% url 'admin_delete_machine_profile' machine.pk %}" class="delete-button">Delete Profile</a>
+                </div>
+            </header>
+
+            <section class="machine-detail-card glass-card">
+                <div class="machine-detail-heading">
+                    {% if machine.image %}
+                        <img src="{{ machine.image.url }}" alt="{{ machine.name }}" class="admin-machine-photo">
+                    {% else %}
+                        <div class="admin-machine-photo machine-image-placeholder">⚙</div>
+                    {% endif %}
+                    <div>
+                        <span class="small-tag">MACHINE PROFILE</span>
+                        <h2>{{ machine.name }}</h2>
+                        <p>{{ machine.description|linebreaksbr }}</p>
+                    </div>
+                </div>
+                <div class="machine-metadata-grid">
+                    <div><span>Creator</span><strong>{{ machine.user.get_full_name|default:machine.user.username }}</strong><small>{{ machine.user.email }}</small></div>
+                    <div><span>Created</span><strong>{{ machine.created_at|date:"d M Y, H:i" }}</strong></div>
+                    <div><span>Audio revision</span><strong>{{ machine.audio_revision }}</strong><small>Changes to training reference recordings</small></div>
+                    <div><span>Latest model status</span>
+                        {% if latest_model %}
+                            <strong>{% if model_is_current %}Current{% else %}Needs retraining{% endif %}</strong>
+                            <small>Model v{{ latest_model.version }}</small>
+                        {% else %}
+                            <strong>No model trained</strong>
+                        {% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <div class="section-heading"><div><p class="eyebrow">SHARED DATA</p><h2>Reference Audio · {{ samples|length }}</h2></div></div>
+                <div class="table-card">
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Class</th><th>Uploaded By</th><th>Uploaded</th><th>Recording</th></tr></thead>
+                            <tbody>
+                                {% for sample in samples %}
+                                    <tr>
+                                        <td>{{ sample.get_label_display }}</td>
+                                        <td>{{ sample.user.get_full_name|default:sample.user.username }}<small class="machine-row-description">{{ sample.user.email }}</small></td>
+                                        <td>{{ sample.uploaded_at|date:"d M Y, H:i" }}</td>
+                                        <td><audio controls preload="none" class="admin-audio"><source src="{% url 'machine_audio_sample' sample.pk %}">Audio playback is not supported.</audio></td>
+                                    </tr>
+                                {% empty %}
+                                    <tr><td colspan="4">No shared reference recordings.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <div class="section-heading"><div><p class="eyebrow">TRAINING HISTORY</p><h2>Saved Models · {{ models|length }}</h2></div></div>
+                <div class="table-card">
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Version</th><th>Trained</th><th>Training revision</th><th>Samples</th><th>Model file</th><th>Status</th></tr></thead>
+                            <tbody>
+                                {% for model in models %}
+                                    <tr>
+                                        <td>v{{ model.version }}</td>
+                                        <td>{{ model.trained_at|date:"d M Y, H:i" }}</td>
+                                        <td>{{ model.audio_revision }}</td>
+                                        <td>{{ model.normal_sample_count }} normal · {{ model.abnormal_sample_count }} abnormal</td>
+                                        <td><code>{{ model.model_file.name|default:"No file" }}</code></td>
+                                        <td>{% if model.audio_revision == machine.audio_revision %}Current{% else %}Out of date{% endif %}</td>
+                                    </tr>
+                                {% empty %}
+                                    <tr><td colspan="6">No trained model versions.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section-block">
+                <div class="section-heading"><div><p class="eyebrow">OPERATOR ACTIVITY</p><h2>Audio Analyses · {{ analyses|length }}</h2></div></div>
+                <div class="table-card">
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Operator</th><th>Result</th><th>Normal</th><th>Abnormal</th><th>Model</th><th>Test Audio</th><th>Analyzed</th></tr></thead>
+                            <tbody>
+                                {% for analysis in analyses %}
+                                    <tr>
+                                        <td>{{ analysis.user.get_full_name|default:analysis.user.username }}<small class="machine-row-description">{{ analysis.user.email }}</small></td>
+                                        <td>{{ analysis.get_prediction_display }}</td>
+                                        <td>{{ analysis.normal_percent }}%</td>
+                                        <td>{{ analysis.abnormal_percent }}%</td>
+                                        <td>v{{ analysis.model.version }}</td>
+                                        <td><audio controls preload="none" class="admin-audio"><source src="{% url 'admin_machine_analysis_audio' analysis.pk %}">Audio playback is not supported.</audio></td>
+                                        <td>{{ analysis.created_at|date:"d M Y, H:i" }}</td>
+                                    </tr>
+                                {% empty %}
+                                    <tr><td colspan="7">No audio analyses have been recorded.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            <footer class="dashboard-footer">AITDETMAPROS · ADMIN CONTROL</footer>
+        </main>
+    </div>
+</body>
+</html>

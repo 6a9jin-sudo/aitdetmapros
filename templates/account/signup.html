@@ -1,0 +1,72 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+{% load i18n %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Account | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/allauth.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+
+<body>
+<div class="auth-container">
+    <div class="auth-card">
+
+        <div class="auth-brand">
+            <div class="auth-logo">AI</div>
+            <h1>AITDETMAPROS</h1>
+            <p>Intelligent Machine Fault Detection</p>
+        </div>
+
+        <h2>Create Your Account</h2>
+        <p class="auth-description">
+            Join AITDETMAPROS for intelligent machine monitoring.
+        </p>
+
+        {% if form.non_field_errors %}
+            <div class="auth-errors">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <form method="POST" action="{% url 'account_signup' %}" class="auth-form">
+            {% csrf_token %}
+
+            {% for field in form %}
+                <div class="form-group">
+                    {{ field.label_tag }}
+                    {{ field }}
+
+                    {% if field.help_text %}
+                        <small class="helptext">{{ field.help_text }}</small>
+                    {% endif %}
+
+                    {% for error in field.errors %}
+                        <small class="errorlist">{{ error }}</small>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+
+            {% if redirect_field_value %}
+                <input type="hidden"
+                       name="{{ redirect_field_name }}"
+                       value="{{ redirect_field_value }}">
+            {% endif %}
+
+            <button type="submit" class="auth-button">
+                Create Account <span class="button-arrow">→</span>
+            </button>
+        </form>
+
+        <div class="auth-footer">
+            Already registered?
+            <a href="{% url 'account_login' %}">Sign In</a>
+        </div>
+
+    </div>
+</div>
+</body>
+</html>

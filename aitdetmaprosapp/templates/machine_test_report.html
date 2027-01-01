@@ -1,0 +1,95 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>Test Report · {{ machine.name }} | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+<body>
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <header class="machine-page-header">
+        <a class="logo" href="{% url 'index' %}">AITDETMAPROS<span>.</span></a>
+        <nav class="nav-links" aria-label="Main navigation">
+            <a href="{% url 'machine_profile_detail' machine_id=machine.pk %}?analysis={{ analysis.pk }}">Back to test result</a>
+        </nav>
+    </header>
+
+    <main class="machine-page machine-report-page">
+        <section class="machine-report-card" aria-labelledby="report-title">
+            <div class="machine-report-header">
+                <div>
+                    <div class="badge">AITDETMAPROS · SOUND ANALYSIS</div>
+                    <h1 id="report-title">Machine Test Report</h1>
+                    <p>Report #{{ analysis.pk }} · Generated {{ generated_at|date:"M j, Y H:i T" }}</p>
+                </div>
+                <div class="machine-report-actions">
+                    <a class="primary-button" href="{% url 'download_machine_analysis_report' analysis_id=analysis.pk %}">
+                        Download PDF
+                    </a>
+                </div>
+            </div>
+
+            <div class="machine-report-result {% if analysis.prediction == 'abnormal' %}is-abnormal{% endif %}">
+                <span class="machine-result-kicker">AI MODEL ESTIMATE</span>
+                <h2>{{ analysis.get_prediction_display }}</h2>
+                <p>Tested {{ analysis.created_at|date:"M j, Y H:i T" }}</p>
+            </div>
+
+            <div class="machine-report-grid">
+                <section class="machine-report-section">
+                    <div class="machine-step-label">MACHINE PROFILE</div>
+                    <h2>{{ machine.name }}</h2>
+                    {% if machine.image %}
+                        <img class="machine-report-image" src="{{ machine.image.url }}" alt="{{ machine.name }}">
+                    {% endif %}
+                    <p class="machine-report-description">{{ machine.description|linebreaksbr }}</p>
+                    <dl class="machine-report-metadata">
+                        <div>
+                            <dt>Maintenance Technician</dt>
+                            <dd>
+                                {{ technician_name }}
+                                {% if machine.user.userprofile.role == "Maintenance Technician" and machine.user.userprofile.is_verified %}
+                                    <span class="verified-badge" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓ Verified</span>
+                                {% endif %}
+                            </dd>
+                        </div>
+                        <div><dt>Company</dt><dd>{{ company_name }}</dd></div>
+                        <div><dt>Profile Created</dt><dd>{{ machine.created_at|date:"M j, Y" }}</dd></div>
+                    </dl>
+                </section>
+
+                <section class="machine-report-section">
+                    <div class="machine-step-label">TEST RESULT DETAILS</div>
+                    <h2>Sound classification</h2>
+                    <div class="machine-report-score">
+                        <div class="machine-score-row"><span>Normal score</span><strong>{{ analysis.normal_percent }}%</strong></div>
+                        <div class="machine-score-track"><span style="width: {{ analysis.normal_percent }}%"></span></div>
+                        <div class="machine-score-row"><span>Abnormal score</span><strong>{{ analysis.abnormal_percent }}%</strong></div>
+                        <div class="machine-score-track machine-score-track-alert"><span style="width: {{ analysis.abnormal_percent }}%"></span></div>
+                    </div>
+                    <dl class="machine-report-metadata">
+                        <div><dt>Tested By</dt><dd>{{ user.get_full_name|default:user.username }}</dd></div>
+                        <div><dt>Test Date</dt><dd>{{ analysis.created_at|date:"M j, Y H:i T" }}</dd></div>
+                        <div><dt>Model Version</dt><dd>Version {{ analysis.model.version }}</dd></div>
+                        <div><dt>Model Trained</dt><dd>{{ analysis.model.trained_at|date:"M j, Y H:i T" }}</dd></div>
+                        <div><dt>Training Recordings</dt><dd>{{ analysis.model.normal_sample_count }} normal · {{ analysis.model.abnormal_sample_count }} abnormal</dd></div>
+                    </dl>
+                </section>
+            </div>
+
+            <p class="machine-report-disclaimer">
+                These are model scores, not calibrated probabilities or a safety certification.
+                Verify suspected faults with a qualified technician.
+            </p>
+        </section>
+    </main>
+</body>
+</html>

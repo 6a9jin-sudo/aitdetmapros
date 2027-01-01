@@ -1,0 +1,352 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>{{ machine.name }} | Machine Audio | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/machine-audio.js' %}?v=4" defer></script>
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+<body>
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <header class="machine-page-header">
+        <a class="logo" href="{% url 'index' %}">AITDETMAPROS<span>.</span></a>
+        <nav class="nav-links" aria-label="Main navigation">
+            <a href="{% url 'index' %}">Home</a>
+            <a href="{% url 'machine_profiles' %}">Machine Profiles</a>
+        </nav>
+    </header>
+
+    <main class="machine-page">
+        <a class="machine-back-link" href="{% url 'machine_profiles' %}">← All machine profiles</a>
+        <section class="machine-page-intro machine-detail-intro">
+            <div class="badge">MACHINE SOUND WORKSPACE</div>
+            <h1>{{ machine.name }}</h1>
+            <p>{{ machine.description }}</p>
+            <p class="machine-technician-credit">
+                Created by {{ machine.user.get_full_name|default:machine.user.username }}
+                {% if machine.user.userprofile.role == "Maintenance Technician" and machine.user.userprofile.is_verified %}
+                    <span class="verified-badge" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓ Verified</span>
+                {% endif %}
+            </p>
+            <section class="machine-profile-rating-summary" aria-live="polite">
+                <span class="machine-profile-rating-label">Community Rating</span>
+                <div class="machine-profile-rating-score">
+                    <span class="machine-rating-stars"
+                          style="--rating-width: {% widthratio average_rating 5 100 %}%;"
+                          role="img"
+                          aria-label="Average community rating: {{ average_rating|floatformat:1 }} out of 5 stars">★★★★★</span>
+                    <strong>{{ average_rating|floatformat:1 }} <span>/ 5</span></strong>
+                    <small>{{ rating_count }} rating{{ rating_count|pluralize }}</small>
+                </div>
+                {% if user_rating %}
+                    <p class="machine-profile-your-rating">
+                        Your Rating
+                        <span class="machine-rating-stars"
+                              style="--rating-width: {% widthratio user_rating.stars 5 100 %}%;"
+                              aria-label="Your rating: {{ user_rating.stars }} out of 5 stars">★★★★★</span>
+                        <strong>{{ user_rating.stars }}/5</strong>
+                    </p>
+                {% endif %}
+            </section>
+            {% if can_manage_machine %}
+                <a class="machine-delete-link machine-detail-delete"
+                   href="{% url 'delete_machine_profile' machine_id=machine.pk %}">
+                    Delete machine profile
+                </a>
+            {% endif %}
+        </section>
+
+        <p class="machine-sharing-note">
+            {% if can_manage_machine %}
+                You can manage this profile's labeled recordings and trained model. Your test recordings and results remain private.
+            {% elif is_technician %}
+                This profile is managed by its creating technician. You can test its trained model and rate it after testing; your test recordings and results remain private.
+            {% else %}
+                Test this profile with its current technician-trained model. Your test recordings and results remain private.
+            {% endif %}
+        </p>
+
+        {% if messages %}
+            <div class="machine-messages" role="status">
+                {% for message in messages %}
+                    <p class="{{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="machine-workflow-grid">
+            {% if can_manage_machine %}
+            <section class="machine-form-card" aria-labelledby="reference-heading">
+                <div class="machine-step-label">01 · BUILD YOUR REFERENCE</div>
+                <h2 id="reference-heading">Add labeled sounds</h2>
+                <p class="machine-card-hint">
+                    Add separate recordings from this machine type. Label each recording using its known condition.
+                </p>
+
+                <div class="machine-count-row">
+                    <span>Normal <strong>{{ sample_counts.normal }}</strong></span>
+                    <span>Abnormal <strong>{{ sample_counts.abnormal }}</strong></span>
+                </div>
+
+                <form method="post" enctype="multipart/form-data" class="machine-audio-form" novalidate>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_sample">
+                    <div class="form-group">
+                        <label for="{{ sample_form.label.id_for_label }}">Known condition</label>
+                        {{ sample_form.label }}
+                        {% for error in sample_form.label.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                    <div class="form-group">
+                        <label for="{{ sample_form.audio.id_for_label }}">Audio recording</label>
+                        {{ sample_form.audio }}
+                        <small class="machine-upload-hint">WAV, MP3, OGG, WEBM, M4A or FLAC · up to 25 MB.</small>
+                        {% for error in sample_form.audio.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                    </div>
+                    <button class="primary-button machine-submit" type="submit">Add reference sound</button>
+                </form>
+
+                <p class="machine-processing-note">
+                    Use clear recordings from the same machine type. We convert audio to mono, trim quiet sections,
+                    and apply light frequency-floor suppression; this cannot replace a clean recording.
+                </p>
+            </section>
+
+            <section class="machine-form-card machine-training-card" aria-labelledby="training-heading">
+                <div class="machine-step-label">02 · TRAIN THE CLASSIFIER</div>
+                <h2 id="training-heading">Learn this machine's sound</h2>
+                <p class="machine-card-hint">
+                    The CNN learns from your labeled recordings only. For a useful first pass, add at least five
+                    distinct recordings per condition.
+                </p>
+
+                <div class="machine-training-status">
+                    <span class="{% if sample_counts.normal >= 5 %}is-ready{% endif %}">
+                        {{ sample_counts.normal }} / 5 normal
+                    </span>
+                    <span class="{% if sample_counts.abnormal >= 5 %}is-ready{% endif %}">
+                        {{ sample_counts.abnormal }} / 5 abnormal
+                    </span>
+                </div>
+
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="train">
+                    <button class="primary-button machine-submit"
+                            type="submit"
+                            {% if sample_counts.normal < 5 or sample_counts.abnormal < 5 %}disabled{% endif %}>
+                        {% if trained_model %}Train a new model version{% else %}Train machine model{% endif %}
+                    </button>
+                </form>
+
+                {% if trained_model %}
+                    <div class="machine-model-ready">
+                        <span class="machine-status-dot"></span>
+                        <div>
+                            <strong>Model v{{ trained_model.version }} is ready</strong>
+                            <p>Trained with {{ trained_model.normal_sample_count }} normal and
+                               {{ trained_model.abnormal_sample_count }} abnormal recordings.</p>
+                        </div>
+                    </div>
+                {% elif latest_model %}
+                    <div class="machine-locked-state">
+                        Reference sounds have changed since model v{{ latest_model.version }} was trained.
+                        Train a new version before testing.
+                    </div>
+                {% else %}
+                    <p class="machine-upload-hint">Training unlocks when both sample counts reach five.</p>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            <section class="machine-form-card machine-test-card" aria-labelledby="test-heading">
+                <div class="machine-step-label">03 · CHECK A MACHINE</div>
+                <h2 id="test-heading">Test a new sound</h2>
+                <p class="machine-card-hint">
+                    Record this same machine type or upload a short clip. The model analyzes up to six seconds of sound.
+                </p>
+
+                {% if trained_model %}
+                    <form method="post"
+                          action="{% url 'machine_profile_analyze' machine_id=machine.pk %}"
+                          enctype="multipart/form-data"
+                          class="machine-audio-form"
+                          data-analysis-form
+                          novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="analyze">
+                        <div class="machine-recorder">
+                            <button type="button" class="secondary-button" data-record-start>Record with microphone</button>
+                            <button type="button" class="secondary-button" data-record-stop disabled>Stop recording</button>
+                            <p class="machine-recorder-status" data-record-status role="status">
+                                Microphone access is requested only when you start recording. Browser noise suppression is used when available.
+                            </p>
+                        </div>
+                        <div class="form-group">
+                            <label for="{{ analysis_form.audio.id_for_label }}">Or choose an audio file</label>
+                            {{ analysis_form.audio }}
+                            <small class="machine-upload-hint">WAV, MP3, OGG, WEBM, M4A or FLAC · up to 25 MB.</small>
+                            {% for error in analysis_form.audio.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                        </div>
+                        <p class="machine-analysis-feedback" data-analysis-feedback role="alert" hidden></p>
+                        <button class="primary-button machine-submit" type="submit">Analyze machine sound</button>
+                    </form>
+                {% else %}
+                    <div class="machine-locked-state">
+                        Add and label enough recordings, then train this machine's model to unlock sound testing.
+                    </div>
+                {% endif %}
+
+                {% if analysis_result %}
+                    <div class="machine-result {% if analysis_result.prediction == 'abnormal' %}machine-result-alert{% endif %}"
+                         aria-live="polite">
+                        <div class="machine-result-title">
+                            <span class="machine-status-dot"></span>
+                            <div>
+                                <span class="machine-result-kicker">MODEL ESTIMATE</span>
+                                <h3>{{ analysis_result.get_prediction_display }}</h3>
+                            </div>
+                        </div>
+                        <div class="machine-score-row">
+                            <span>Normal score</span>
+                            <strong>{{ analysis_result.normal_percent }}%</strong>
+                        </div>
+                        <div class="machine-score-track">
+                            <span style="width: {{ analysis_result.normal_percent }}%"></span>
+                        </div>
+                        <div class="machine-score-row">
+                            <span>Abnormal score</span>
+                            <strong>{{ analysis_result.abnormal_percent }}%</strong>
+                        </div>
+                        <div class="machine-score-track machine-score-track-alert">
+                            <span style="width: {{ analysis_result.abnormal_percent }}%"></span>
+                        </div>
+                        <p class="machine-processing-note">
+                            These are model scores, not calibrated probabilities or a safety certification.
+                            Verify suspected faults with a qualified technician.
+                        </p>
+                        <a class="secondary-button machine-report-link"
+                           href="{% url 'machine_analysis_report' analysis_id=analysis_result.pk %}"
+                           target="_blank"
+                           rel="noopener">
+                            Preview &amp; download test report
+                        </a>
+                        {% if can_rate_machine %}
+                            <form method="post" class="machine-rating-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="rate">
+                                <input type="hidden" name="analysis_id" value="{{ analysis_result.pk }}">
+                                <fieldset>
+                                    <legend>
+                                        {% if user_rating %}Update your machine profile rating{% else %}Rate this profile after your test{% endif %}
+                                    </legend>
+                                    <div class="machine-rating-options" role="radiogroup" aria-label="Rate this machine profile out of five stars">
+                                        {% for choice in rating_form.stars %}
+                                            <label class="machine-rating-choice" title="{{ choice.choice_label }}">
+                                                {{ choice.tag }}
+                                                <span aria-hidden="true">★</span>
+                                                <span class="machine-rating-sr-only">{{ choice.choice_label }}</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </fieldset>
+                                {% for error in rating_form.stars.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                                <button class="secondary-button" type="submit">
+                                    {% if user_rating %}Update rating{% else %}Submit rating{% endif %}
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if can_manage_machine %}
+            <section class="machine-form-card machine-samples-card" aria-labelledby="samples-heading">
+                <div class="machine-step-label">YOUR REFERENCE LIBRARY</div>
+                <h2 id="samples-heading">Labeled recordings</h2>
+                {% if machine.audio_samples.all %}
+                    <ul class="machine-sample-list">
+                        {% for sample in machine.audio_samples.all %}
+                            <li>
+                                <span class="machine-sample-tag {% if sample.label == 'abnormal' %}is-abnormal{% endif %}">
+                                    {{ sample.get_label_display }}
+                                </span>
+                                <span class="machine-sample-name">{{ sample.audio.name|cut:"machine_audio/references/" }}</span>
+                                <audio class="machine-sample-audio"
+                                       controls
+                                       preload="none"
+                                       src="{% url 'machine_audio_sample' sample_id=sample.pk %}">
+                                    Your browser does not support audio playback.
+                                </audio>
+                                {% if sample.user_id == user.id %}
+                                    <form method="post" class="machine-sample-delete">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_sample">
+                                        <input type="hidden" name="sample_id" value="{{ sample.pk }}">
+                                        <button type="submit" aria-label="Remove your {{ sample.get_label_display }} recording">Remove</button>
+                                    </form>
+                                {% else %}
+                                    <span class="machine-shared-label">Shared</span>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="machine-card-hint">Your reference recordings will appear here.</p>
+                {% endif %}
+            </section>
+            {% endif %}
+        </div>
+
+        {% if analysis_history %}
+            <section class="machine-history-section" aria-labelledby="history-heading">
+                <div class="machine-step-label">RECENT CHECKS</div>
+                <h2 id="history-heading">Analysis history</h2>
+                <div class="machine-history-grid">
+                    {% for analysis in analysis_history %}
+                        <article class="machine-history-card {% if analysis.prediction == 'abnormal' %}is-abnormal{% endif %}">
+                            <span>{{ analysis.get_prediction_display }}</span>
+                            <strong>{{ analysis.abnormal_percent }}% abnormal score</strong>
+                            <small>Model v{{ analysis.model.version }} · {{ analysis.created_at|date:"M j, Y H:i" }}</small>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+    </main>
+
+    <div class="machine-loading-overlay"
+         data-analysis-loader
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="machine-loading-title"
+         aria-describedby="machine-loading-message"
+         hidden>
+        <div class="machine-loading-card">
+            <div class="machine-loading-orbit" aria-hidden="true"></div>
+            <div class="machine-loading-ring"
+                 data-analysis-ring
+                 role="progressbar"
+                 aria-label="Sound analysis progress"
+                 aria-valuemin="0"
+                 aria-valuemax="100"
+                 aria-valuenow="0">
+                <span data-analysis-percent>0%</span>
+            </div>
+            <p class="machine-loading-kicker">AI SOUND ANALYSIS</p>
+            <h2 id="machine-loading-title">Analyzing your machine</h2>
+            <p id="machine-loading-message" data-analysis-status role="status" aria-live="polite">
+                Preparing your recording…
+            </p>
+            <span class="machine-loading-caption">Please keep this page open while we process your sound.</span>
+        </div>
+    </div>
+</body>
+</html>

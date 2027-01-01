@@ -1,0 +1,46 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>Delete {{ machine.name }} | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+<body>
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <header class="machine-page-header">
+        <a class="logo" href="{% url 'index' %}">AITDETMAPROS<span>.</span></a>
+        <nav class="nav-links" aria-label="Main navigation">
+            <a href="{% url 'index' %}">Home</a>
+            <a href="{% url 'machine_profiles' %}">Machine Profiles</a>
+        </nav>
+    </header>
+
+    <main class="machine-page machine-delete-page">
+        <section class="machine-form-card machine-delete-card" aria-labelledby="delete-heading">
+            <div class="badge">SHARED MACHINE LIBRARY</div>
+            <h1 id="delete-heading">Delete <span>{{ machine.name }}</span>?</h1>
+            <p class="machine-delete-copy">
+                This permanently removes the machine profile from the shared library, including all users'
+                reference recordings, trained models, test recordings, and analysis history. This cannot be undone.
+            </p>
+            <div class="machine-delete-actions">
+                <form method="post">
+                    {% csrf_token %}
+                    <button class="machine-danger-button" type="submit">Delete machine and all its data</button>
+                </form>
+                <a class="secondary-button" href="{% url 'machine_profile_detail' machine_id=machine.pk %}">
+                    Keep machine
+                </a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

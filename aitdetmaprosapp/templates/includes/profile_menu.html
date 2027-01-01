@@ -1,0 +1,38 @@
+<details class="nav-profile-menu">
+    <summary class="nav-profile-button" aria-label="Open profile options">
+        <span class="nav-user-avatar">
+            {% if profile and profile.profile_picture %}
+                <img
+                    src="{{ profile.profile_picture.url }}"
+                    alt=""
+                    class="nav-profile-image"
+                >
+            {% elif user.first_name %}
+                {{ user.first_name|first|upper }}
+            {% elif user.email %}
+                {{ user.email|first|upper }}
+            {% else %}
+                {{ user.username|first|upper }}
+            {% endif %}
+        </span>
+        <span class="nav-profile-arrow" aria-hidden="true">⌄</span>
+    </summary>
+
+    <div class="nav-profile-dropdown">
+        <p class="nav-profile-identity">
+            {% if user.get_full_name %}
+                {{ user.get_full_name }}
+            {% else %}
+                {{ user.email|default:user.username }}
+            {% endif %}
+        </p>
+        <a href="{% url 'profile' %}">My profile</a>
+        <a href="{% url 'profile' %}#personal-information">Edit personal information</a>
+        <a href="{% url 'profile' %}#password-section">
+            {% if user.has_usable_password %}Change password{% else %}Set password{% endif %}
+        </a>
+        <a class="nav-profile-delete" href="{% url 'delete_account' %}">
+            Delete profile
+        </a>
+    </div>
+</details>

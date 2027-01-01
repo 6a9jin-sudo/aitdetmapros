@@ -1,0 +1,363 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>User Management | AITDETMAPROS</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-verified-badge">
+
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+
+<body class="admin-body">
+
+    <div class="background-bubble bubble-one"></div>
+
+    <div class="dashboard-layout">
+
+        <aside class="sidebar">
+
+            <div class="sidebar-logo">
+                <span class="logo-icon">A</span>
+
+                <div>
+                    <strong>AITDETMAPROS</strong>
+                    <small>USER CONTROL</small>
+                </div>
+            </div>
+
+            <div class="sidebar-label">MAIN MENU</div>
+
+            <a href="{% url 'admin_dashboard' %}" class="side-link">
+                <span>⌂</span> Dashboard
+            </a>
+
+            <a href="{% url 'admin_users' %}" class="side-link active">
+                <span>♙</span> User Management
+            </a>
+
+            <a href="{% url 'admin_machine_profiles' %}" class="side-link">
+                <span>⚙</span> Machine Profiles
+            </a>
+
+            <div class="sidebar-bottom">
+
+                <div class="admin-profile">
+                    <div class="profile-avatar">A</div>
+
+                    <div>
+                        <strong>Administrator</strong>
+                        <small>System Control</small>
+                    </div>
+                </div>
+
+                <form method="POST" action="{% url 'admin_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-button">
+                        ↪ Logout
+                    </button>
+                </form>
+
+            </div>
+
+        </aside>
+
+
+        <main class="dashboard-main">
+
+            <header class="topbar">
+
+                <div>
+                    <p class="eyebrow">ACCOUNT CONTROL</p>
+                    <h1>User Management<span>.</span></h1>
+                </div>
+
+                <a href="{% url 'admin_add_user' %}" class="pink-button small-button">
+                    + Add New User
+                </a>
+
+            </header>
+
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="message-box">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <section class="section-block user-role-sections" aria-label="User roles">
+                <a class="glass-card role-section-card{% if selected_role == 'Machine Operator' %} is-selected{% endif %}"
+                   href="{% url 'admin_users' %}?role=Machine+Operator">
+                    <span class="role-number">{{ operator_count }}</span>
+                    <h2>Machine Operators</h2>
+                    <p>View and manage operator accounts.</p>
+                </a>
+                <a class="glass-card role-section-card{% if selected_role == 'Maintenance Technician' %} is-selected{% endif %}"
+                   href="{% url 'admin_users' %}?role=Maintenance+Technician">
+                    <span class="role-number">{{ technician_count }}</span>
+                    <h2>Maintenance Technicians</h2>
+                    <p>View and manage technician accounts and their machine profiles.</p>
+                </a>
+            </section>
+
+
+            <section class="filter-card">
+
+                <form method="GET" class="filter-form filter-form-users">
+
+                    <input
+                        type="text"
+                        name="search"
+                        value="{{ search }}"
+                        placeholder="Search name, email or company..."
+                        class="glass-input search-input"
+                    >
+
+                    <select name="role" class="glass-input">
+
+                        <option value="">All Roles</option>
+
+                        {% for value, label in role_choices %}
+
+                            <option
+                                value="{{ value }}"
+                                {% if selected_role == value %}selected{% endif %}
+                            >
+                                {{ label }}
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                    <select name="status" class="glass-input">
+
+                        <option value="">All Status</option>
+
+                        <option value="active"
+                            {% if selected_status == "active" %}selected{% endif %}>
+                            Active
+                        </option>
+
+                        <option value="inactive"
+                            {% if selected_status == "inactive" %}selected{% endif %}>
+                            Inactive
+                        </option>
+
+                    </select>
+
+                    <button type="submit" class="pink-button small-button">
+                        Search
+                    </button>
+
+                    <a href="{% url 'admin_users' %}" class="reset-link">
+                        Reset
+                    </a>
+
+                </form>
+
+            </section>
+
+
+            <form method="POST"
+                  class="bulk-action-form"
+                  onsubmit="return confirmBulkUserAction(event);">
+                {% csrf_token %}
+                <input type="hidden" name="search" value="{{ search }}">
+                <input type="hidden" name="role" value="{{ selected_role }}">
+                <input type="hidden" name="status" value="{{ selected_status }}">
+                <input type="hidden" name="requested_action" value="">
+                <section class="table-card">
+
+                <div class="table-scroll">
+
+                    <table>
+
+                        <thead>
+
+                            <tr>
+                                <th><input type="checkbox" class="admin-select-all" aria-label="Select all visible users"></th>
+                                <th>User</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Company</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            {% for user in page_obj %}
+
+                            <tr>
+                                <td>
+                                    {% if user.userprofile.role == "Machine Operator" or user.userprofile.role == "Maintenance Technician" %}
+                                        <input type="checkbox" name="user_ids" value="{{ user.pk }}" class="admin-row-select" aria-label="Select {{ user.username }}">
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <div class="admin-user-name">
+                                    <strong>
+                                        {{ user.get_full_name|default:user.email|default:user.username }}
+                                    </strong>
+                                    {% if user.userprofile.role == "Maintenance Technician" and user.userprofile.is_verified %}
+                                        <span class="admin-verified-badge" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓</span>
+                                    {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>{{ user.email }}</td>
+
+                                <td>{{ user.userprofile.phone }}</td>
+
+                                <td>{{ user.userprofile.company }}</td>
+
+                                <td>
+                                    <span class="role-badge">
+                                        {{ user.userprofile.role }}
+                                    </span>
+                                </td>
+
+                                <td>
+
+                                    {% if user.is_active %}
+
+                                        <span class="status active">
+                                            Active
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="status inactive">
+                                            Inactive
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    <div class="action-buttons">
+
+                                        <a
+                                            href="{% url 'admin_edit_user' user.id %}"
+                                            class="edit-button"
+                                        >
+                                            Edit
+                                        </a>
+
+                                        <a
+                                            href="{% url 'admin_delete_user' user.id %}"
+                                            class="delete-button"
+                                        >
+                                            Delete
+                                        </a>
+
+                                    </div>
+
+                                </td>
+
+                            </tr>
+
+                            {% empty %}
+
+                            <tr>
+                                <td colspan="8">
+                                    No matching users found.
+                                </td>
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <div class="bulk-action-bar">
+                    <span>Verification applies only to selected maintenance technicians. Technician deletion also removes their machine profiles.</span>
+                    <div class="bulk-action-buttons">
+                        <button type="submit" name="bulk_action" value="verify_technicians" data-bulk-action="verify_technicians" class="verify-button" onclick="setBulkAction(this)">✓ Verify Selected Technicians</button>
+                        <button type="submit" name="bulk_action" value="unverify_technicians" data-bulk-action="unverify_technicians" class="edit-button" onclick="setBulkAction(this)">Remove Verification</button>
+                        <button type="submit" name="bulk_action" value="delete_users" data-bulk-action="delete_users" class="delete-button" onclick="setBulkAction(this)">Delete Selected Users</button>
+                    </div>
+                </div>
+
+                <!-- PAGINATION -->
+
+                <div class="pagination">
+
+                    {% if page_obj.has_previous %}
+
+                        <a href="?search={{ search|urlencode }}&role={{ selected_role|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.previous_page_number }}">
+                            ← Previous
+                        </a>
+
+                    {% endif %}
+
+                    <span>
+                        Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                    </span>
+
+                    {% if page_obj.has_next %}
+
+                        <a href="?search={{ search|urlencode }}&role={{ selected_role|urlencode }}&status={{ selected_status|urlencode }}&page={{ page_obj.next_page_number }}">
+                            Next →
+                        </a>
+
+                    {% endif %}
+
+                </div>
+
+                </section>
+            </form>
+
+
+            <footer class="dashboard-footer">
+                AITDETMAPROS · USER MANAGEMENT
+            </footer>
+
+        </main>
+
+    </div>
+
+    <script>
+        function setBulkAction(button) {
+            const fallback = button.form?.elements.namedItem("requested_action");
+            if (fallback) fallback.value = button.dataset.bulkAction;
+        }
+
+        const selectAllUsers = document.querySelector(".admin-select-all");
+        if (selectAllUsers) {
+            selectAllUsers.addEventListener("change", () => {
+                document.querySelectorAll(".admin-row-select").forEach((checkbox) => {
+                    checkbox.checked = selectAllUsers.checked;
+                });
+            });
+        }
+
+        function confirmBulkUserAction(event) {
+            const action = event.submitter?.value;
+            if (action === "delete_users") {
+                return window.confirm("Delete the selected user accounts and their associated machine data? Deleting a technician also deletes their machine profiles.");
+            }
+            return true;
+        }
+    </script>
+</body>
+
+</html>

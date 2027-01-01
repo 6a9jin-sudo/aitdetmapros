@@ -1,0 +1,113 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>Delete Profile | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+<body>
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <header class="machine-page-header">
+        <a class="logo" href="{% url 'index' %}">AITDETMAPROS<span>.</span></a>
+        <nav class="nav-links" aria-label="Main navigation">
+            <a href="{% url 'index' %}">Home</a>
+            <a href="{% url 'machine_profiles' %}">Machine Profiles</a>
+        </nav>
+    </header>
+
+    <main class="machine-page machine-delete-page">
+        <section class="machine-form-card machine-delete-card account-delete-card"
+                 aria-labelledby="delete-heading">
+            <div class="badge">ACCOUNT SECURITY</div>
+
+            {% if messages %}
+                <div class="machine-messages" role="status">
+                    {% for message in messages %}
+                        <p class="{{ message.tags }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if step == "confirm" %}
+                <h1 id="delete-heading">Delete your <span>profile?</span></h1>
+                <p class="machine-delete-copy">
+                    This permanently deletes your account, profile picture,
+                    machine profiles you own, and associated audio and analysis data.
+                    This action cannot be undone.
+                </p>
+                <div class="account-delete-actions">
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="stage" value="confirm">
+                        <label class="account-delete-check">
+                            <input type="checkbox"
+                                   name="confirm_deletion"
+                                   value="yes"
+                                   required>
+                            I understand that my account and its data will be permanently deleted.
+                        </label>
+                        <button class="machine-danger-button" type="submit">
+                            Continue to password confirmation
+                        </button>
+                    </form>
+                    <a class="secondary-button" href="{% url 'profile' %}">
+                        Keep my account
+                    </a>
+                </div>
+            {% else %}
+                <h1 id="delete-heading">Confirm your <span>password</span></h1>
+                <p class="machine-delete-copy">
+                    Enter your account password twice to permanently delete your profile.
+                </p>
+
+                {% if user.has_usable_password %}
+                    <form method="post" class="account-delete-password-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="stage" value="password">
+                        <div class="form-group">
+                            <label for="delete-password">Password</label>
+                            <input id="delete-password"
+                                   class="form-input"
+                                   type="password"
+                                   name="password"
+                                   autocomplete="current-password"
+                                   required>
+                        </div>
+                        <div class="form-group">
+                            <label for="delete-confirm-password">Confirm password</label>
+                            <input id="delete-confirm-password"
+                                   class="form-input"
+                                   type="password"
+                                   name="confirm_password"
+                                   autocomplete="current-password"
+                                   required>
+                        </div>
+                        <div class="account-delete-actions">
+                            <button class="machine-danger-button" type="submit">
+                                Permanently delete my account
+                            </button>
+                            <a class="secondary-button" href="{% url 'profile' %}">
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                {% else %}
+                    <p class="account-delete-password-notice">
+                        This Google account does not have a password yet.
+                        Set one in your <a href="{% url 'profile' %}">profile settings</a>
+                        before deleting the account.
+                    </p>
+                {% endif %}
+            {% endif %}
+        </section>
+    </main>
+</body>
+</html>

@@ -1,0 +1,147 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>Machine Profiles | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+<body>
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <header class="machine-page-header">
+        <a class="logo" href="{% url 'index' %}">AITDETMAPROS<span>.</span></a>
+        <nav class="nav-links" aria-label="Main navigation">
+            <a href="{% url 'index' %}">Home</a>
+            <a href="{% url 'machine_profiles' %}" aria-current="page">Machine Profiles</a>
+        </nav>
+    </header>
+
+    <main class="machine-page">
+        <section class="machine-page-intro">
+            <div class="badge">MACHINE MANAGEMENT</div>
+            <h1>Shared <span>Machine Profiles</span></h1>
+            {% if is_technician %}
+                <p>Create machine profiles, prepare labeled recordings, train models, and test machine sounds.</p>
+            {% else %}
+                <p>Browse machine profiles, test a machine sound with its trained model, and rate your experience.</p>
+            {% endif %}
+        </section>
+
+        <p class="machine-sharing-note">
+            Maintenance technicians manage profile data and trained models. Operators can test trained profiles
+            and submit one star-only rating after a successful test. Your test recordings and results stay private.
+        </p>
+
+        {% if messages %}
+            <div class="machine-messages" role="status">
+                {% for message in messages %}
+                    <p class="{{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="machine-page-grid{% if not is_technician %} machine-page-grid-readonly{% endif %}">
+            {% if is_technician %}
+                <section class="machine-form-card" aria-labelledby="add-machine-heading">
+                    <h2 id="add-machine-heading">Add a machine</h2>
+                    <p class="machine-card-hint">Enter a name and a short description.</p>
+                    <form method="post" enctype="multipart/form-data" novalidate>
+                        {% csrf_token %}
+
+                        <div class="form-group">
+                            <label for="{{ form.name.id_for_label }}">Machine name</label>
+                            {{ form.name }}
+                            {% for error in form.name.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="{{ form.description.id_for_label }}">Description</label>
+                            {{ form.description }}
+                            {% for error in form.description.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                        </div>
+
+                        <div class="form-group">
+                            <label for="{{ form.image.id_for_label }}">Machine image <span>(optional)</span></label>
+                            {{ form.image }}
+                            <small class="machine-upload-hint">JPG, PNG or WEBP, up to 5 MB.</small>
+                            {% for error in form.image.errors %}<p class="machine-field-error">{{ error }}</p>{% endfor %}
+                        </div>
+
+                        {% if form.non_field_errors %}
+                            <div class="machine-field-error">{{ form.non_field_errors }}</div>
+                        {% endif %}
+
+                        <button class="primary-button machine-submit" type="submit">Add machine profile</button>
+                    </form>
+                </section>
+            {% endif %}
+
+            <section class="machine-list" aria-labelledby="your-machines-heading">
+                <div class="machine-list-heading">
+                    <div>
+                        <h2 id="your-machines-heading">Machine Library · Highest-Rated First</h2>
+                        <p class="machine-card-hint">{{ machine_profiles|length }} profile{{ machine_profiles|length|pluralize }}</p>
+                    </div>
+                </div>
+
+                {% if machine_profiles %}
+                    <div class="machine-card-grid">
+                        {% for machine in machine_profiles %}
+                            <article class="machine-card">
+                                {% if machine.image %}
+                                    <img src="{{ machine.image.url }}" alt="{{ machine.name }}" class="machine-card-image">
+                                {% else %}
+                                    <div class="machine-card-image machine-card-placeholder" aria-hidden="true">⚙</div>
+                                {% endif %}
+                                <div class="machine-card-content">
+                                    <h3>{{ machine.name }}</h3>
+                                    <p>{{ machine.description|linebreaksbr }}</p>
+                                    <div class="machine-card-rating">
+                                        <span class="machine-rating-stars" style="--rating-width: {% widthratio machine.average_rating 5 100 %}%;" aria-label="{{ machine.average_rating|floatformat:1 }} out of 5 stars">★★★★★</span>
+                                        <strong>{{ machine.average_rating|floatformat:1 }} / 5</strong>
+                                        <span>({{ machine.rating_count }} rating{{ machine.rating_count|pluralize }})</span>
+                                    </div>
+                                    <div class="machine-owner-details">
+                                        <span>Technician</span>
+                                        <strong>
+                                            {{ machine.user.get_full_name|default:machine.user.username }}
+                                            {% if machine.user.userprofile.role == "Maintenance Technician" and machine.user.userprofile.is_verified %}
+                                                <span class="verified-tick" role="img" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓</span>
+                                            {% endif %}
+                                        </strong>
+                                        <span>Company</span>
+                                        <strong>{{ machine.user.userprofile.company|default:"Not provided" }}</strong>
+                                    </div>
+                                    <a class="secondary-button machine-card-link"
+                                       href="{% url 'machine_profile_detail' machine_id=machine.pk %}">
+                                        {% if is_technician and machine.user_id == user.id %}Manage profile &amp; test{% else %}Test profile{% endif %}
+                                    </a>
+                                    {% if is_technician and machine.user_id == user.id %}
+                                        <a class="machine-delete-link"
+                                           href="{% url 'delete_machine_profile' machine_id=machine.pk %}">
+                                            Delete machine
+                                        </a>
+                                    {% endif %}
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="machine-empty-state">
+                        <span aria-hidden="true">⚙</span>
+                        <h3>No machine profiles yet</h3>
+                        <p>{% if is_technician %}Use the form to add your first machine.{% else %}A maintenance technician has not added a profile yet.{% endif %}</p>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </main>
+</body>
+</html>

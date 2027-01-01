@@ -1,0 +1,161 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Machine Profiles | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+<body class="admin-body">
+    <div class="background-bubble bubble-one"></div>
+    <div class="background-bubble bubble-two"></div>
+    <div class="dashboard-layout">
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <span class="logo-icon">A</span>
+                <div><strong>AITDETMAPROS</strong><small>MACHINE CONTROL</small></div>
+            </div>
+            <div class="sidebar-label">MAIN MENU</div>
+            <a href="{% url 'admin_dashboard' %}" class="side-link"><span>⌂</span> Dashboard</a>
+            <a href="{% url 'admin_users' %}" class="side-link"><span>♙</span> User Management</a>
+            <a href="{% url 'admin_machine_profiles' %}" class="side-link active"><span>⚙</span> Machine Profiles</a>
+            <div class="sidebar-bottom">
+                <div class="admin-profile">
+                    <div class="profile-avatar">A</div>
+                    <div><strong>Administrator</strong><small>System Control</small></div>
+                </div>
+                <form method="POST" action="{% url 'admin_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-button">↪ Logout</button>
+                </form>
+            </div>
+        </aside>
+
+        <main class="dashboard-main">
+            <header class="topbar">
+                <div>
+                    <p class="eyebrow">SHARED MACHINE LIBRARY</p>
+                    <h1>Machine Profiles<span>.</span></h1>
+                </div>
+                <div class="topbar-right"><span class="online-indicator"></span> Global administration</div>
+            </header>
+
+            {% if messages %}
+                {% for message in messages %}<div class="message-box">{{ message }}</div>{% endfor %}
+            {% endif %}
+
+            <section class="filter-card">
+                <form method="GET" class="filter-form filter-form-machines">
+                    <select name="technician" class="glass-input" aria-label="Filter by maintenance technician">
+                        <option value="">All Technicians</option>
+                        {% for technician in technicians %}
+                            <option value="{{ technician.user_id }}" {% if selected_technician == technician.user_id|stringformat:"s" %}selected{% endif %}>
+                                {{ technician.user.get_full_name|default:technician.user.username }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <select name="company" class="glass-input" aria-label="Filter by company">
+                        <option value="">All Companies</option>
+                        {% for company in companies %}
+                            <option value="{{ company }}" {% if selected_company == company %}selected{% endif %}>
+                                {{ company }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <select name="sort" class="glass-input" aria-label="Sort machine profiles">
+                        {% for value, label in sort_options %}
+                            <option value="{{ value }}" {% if selected_sort == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="pink-button small-button">Apply Filters</button>
+                    <a href="{% url 'admin_machine_profiles' %}" class="reset-link">Reset</a>
+                </form>
+            </section>
+
+            <p class="admin-filter-note">
+                Profiles can be filtered by their maintenance technician or company. Deleting a profile does not delete its technician.
+            </p>
+
+            <section class="machine-summary-grid">
+                <div class="stat-card"><p>Profiles</p><h2>{{ total_profiles }}</h2><span>Machine records</span></div>
+                <div class="stat-card"><p>Reference Audio</p><h2>{{ total_samples }}</h2><span>Shared samples</span></div>
+                <div class="stat-card"><p>Trained Models</p><h2>{{ total_models }}</h2><span>Saved model versions</span></div>
+                <div class="stat-card"><p>Audio Analyses</p><h2>{{ total_analyses }}</h2><span>Operator test records</span></div>
+            </section>
+
+            <form method="POST"
+                  class="bulk-action-form"
+                  onsubmit="return confirm('Permanently delete the selected machine profiles and all their associated audio data? Technician accounts will remain.');">
+                {% csrf_token %}
+                <input type="hidden" name="technician" value="{{ selected_technician }}">
+                <input type="hidden" name="company" value="{{ selected_company }}">
+                <input type="hidden" name="sort" value="{{ selected_sort }}">
+                <section class="table-card">
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th><input type="checkbox" class="admin-select-all" aria-label="Select all visible machine profiles"></th>
+                                <th>Machine</th>
+                                <th>Created By</th>
+                                <th>Company</th>
+                                <th>Reference Audio</th>
+                                <th>Models</th>
+                                <th>Analyses</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for machine in machine_profiles %}
+                                <tr>
+                                    <td><input type="checkbox" name="machine_ids" value="{{ machine.pk }}" class="admin-row-select" aria-label="Select {{ machine.name }}"></td>
+                                    <td>
+                                        <strong>{{ machine.name }}</strong>
+                                        <small class="machine-row-description">{{ machine.description|truncatechars:100 }}</small>
+                                    </td>
+                                    <td>{{ machine.user.get_full_name|default:machine.user.username }}<small class="machine-row-description">{{ machine.user.email }}</small></td>
+                                    <td>{{ machine.user.userprofile.company|default:"Not provided" }}</td>
+                                    <td>{{ machine.sample_count }}</td>
+                                    <td>{{ machine.model_count }}</td>
+                                    <td>{{ machine.analysis_count }}</td>
+                                    <td>{{ machine.created_at|date:"d M Y" }}</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <a href="{% url 'admin_machine_profile_detail' machine.pk %}" class="edit-button">Details</a>
+                                            <a href="{% url 'admin_delete_machine_profile' machine.pk %}" class="delete-button">Delete</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="9">No machine profiles match this filter.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="bulk-action-bar">
+                    <span>Profile deletion removes its recordings, trained models, results, and ratings—but not the technician.</span>
+                    <button type="submit" class="delete-button">Delete Selected Profiles</button>
+                </div>
+                </section>
+            </form>
+
+            <footer class="dashboard-footer">AITDETMAPROS · ADMIN CONTROL</footer>
+        </main>
+    </div>
+    <script>
+        const selectAllProfiles = document.querySelector(".admin-select-all");
+        if (selectAllProfiles) {
+            selectAllProfiles.addEventListener("change", () => {
+                document.querySelectorAll(".admin-row-select").forEach((checkbox) => {
+                    checkbox.checked = selectAllProfiles.checked;
+                });
+            });
+        }
+    </script>
+</body>
+</html>

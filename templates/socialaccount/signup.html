@@ -1,0 +1,211 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+
+    <title>Complete Registration | AITDETMAPROS</title>
+
+    <!-- Main Website CSS -->
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+
+    <!-- Google Signup Page CSS -->
+    <link rel="stylesheet" href="{% static 'css/google-signup.css' %}?v=20261230-no-page-enter">
+
+    <!-- International Phone Input CSS -->
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/css/intlTelInput.css">
+
+    <script src="{% static 'js/script.js' %}" defer></script>
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+
+<body class="google-signup-page">
+
+    <!-- Background Effects -->
+    <div class="background-glow glow-one"></div>
+    <div class="background-glow glow-two"></div>
+
+    <div class="signup-orb orb-one"></div>
+    <div class="signup-orb orb-two"></div>
+
+
+    <!-- Main Container -->
+    <main class="auth-container">
+
+        <section class="auth-card google-signup-card">
+
+            <!-- Back Link -->
+            <a href="{% url 'index' %}" class="back-link">
+                <span>←</span> Back to Home
+            </a>
+
+
+            <!-- Badge -->
+            <div class="google-signup-badge">
+                <span class="badge-icon">✦</span>
+                GOOGLE REGISTRATION
+            </div>
+
+
+            <!-- Heading -->
+            <div class="signup-heading">
+
+                <h1>
+                    Complete Your <span>Profile</span>
+                </h1>
+
+                <p>
+                    Your Google name and email are filled in for you.
+                    Confirm your details and complete the form to create
+                    your AITDETMAPROS account.
+                </p>
+
+            </div>
+
+
+            <!-- Messages -->
+            {% if messages %}
+
+                <div class="signup-messages">
+
+                    {% for message in messages %}
+
+                        <div class="message {{ message.tags }}">
+                            {{ message }}
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endif %}
+
+
+            <!-- Registration Form -->
+            <form method="POST"
+                  action=""
+                  class="google-signup-form">
+
+                {% csrf_token %}
+
+
+                <!-- Hidden Fields -->
+                {% for field in form.hidden_fields %}
+
+                    {{ field }}
+
+                {% endfor %}
+
+
+                <!-- Non-field Errors -->
+                {% if form.non_field_errors %}
+
+                    <div class="signup-error-box">
+
+                        {% for error in form.non_field_errors %}
+
+                            <p>{{ error }}</p>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endif %}
+
+
+                <!-- Visible Fields -->
+                {% for field in form.visible_fields %}
+
+                    <div class="signup-field">
+
+                        <label for="{{ field.id_for_label }}">
+                            {{ field.label }}
+                        </label>
+
+                        {% if field.name == "password1" or field.name == "password2" %}
+                            <div class="password-wrapper">
+                                {{ field }}
+                                <button
+                                    type="button"
+                                    class="toggle-password"
+                                    data-target="{{ field.id_for_label }}"
+                                    aria-label="Show password"
+                                >👁</button>
+                            </div>
+                        {% else %}
+                            {{ field }}
+                        {% endif %}
+
+                        {% if field.help_text %}
+
+                            <small class="signup-help">
+                                {{ field.help_text }}
+                            </small>
+
+                        {% endif %}
+
+                        {% if field.name == "password2" %}
+                            <small id="password-match"
+                                   class="signup-password-match"
+                                   aria-live="polite"></small>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+
+                            <small class="signup-field-error">
+                                {{ error }}
+                            </small>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endfor %}
+
+
+                <!-- Submit Button -->
+                <button type="submit" class="google-complete-btn">
+
+                    <span>Complete Registration</span>
+
+                    <span class="button-arrow">→</span>
+
+                </button>
+
+            </form>
+
+
+            <!-- Footer -->
+            <div class="google-signup-footer">
+
+                Already registered?
+
+                <a href="{% url 'login' %}">
+                    Sign In
+                </a>
+
+            </div>
+
+            <div class="signup-bottom-text">
+                AITDETMAPROS · SMART MACHINE MONITORING
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- Phone Input Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/intlTelInput.min.js"></script>
+
+    <script src="{% static 'js/phone-input.js' %}"></script>
+
+</body>
+</html>

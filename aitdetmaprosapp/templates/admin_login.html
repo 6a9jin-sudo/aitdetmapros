@@ -1,0 +1,143 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Admin Access | AITDETMAPROS</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-no-page-enter">
+
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+
+<body class="admin-body">
+
+    <div class="background-bubble bubble-one"></div>
+    <div class="background-bubble bubble-two"></div>
+    <div class="background-bubble bubble-three"></div>
+
+    <main class="login-wrapper">
+
+        <div class="login-glass">
+
+            <div class="admin-logo">
+                <span class="logo-icon">A</span>
+                <span>AITDETMAPROS</span>
+            </div>
+
+            <div class="admin-badge">
+                <span class="status-dot"></span>
+                AUTHORISED ACCESS ONLY
+            </div>
+
+            <h1>Admin <span>Portal.</span></h1>
+
+            <p class="login-description">
+                Secure access to the AITDETMAPROS control centre.
+            </p>
+
+            {% if messages %}
+
+                {% for message in messages %}
+
+                    <div class="message-box">
+                        {{ message }}
+                    </div>
+
+                {% endfor %}
+
+            {% endif %}
+
+            <form method="POST">
+
+                {% csrf_token %}
+
+                <div class="input-group">
+
+                    <label>Email Address</label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        placeholder="Enter administrator email"
+                        class="glass-input"
+                        required
+                    >
+
+                </div>
+
+                <div class="input-group">
+
+                    <label>Password</label>
+
+                    <div class="password-field">
+
+                        <input
+                            type="password"
+                            name="password"
+                            id="adminPassword"
+                            placeholder="Enter your password"
+                            class="glass-input"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            class="eye-button"
+                            onclick="togglePassword()"
+                        >
+                            ◉
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <button type="submit" class="pink-button">
+
+                    Access Dashboard
+
+                    <span>→</span>
+
+                </button>
+
+            </form>
+
+            <a href="{% url 'index' %}" class="back-link">
+                ← Back to website
+            </a>
+
+            <div class="security-note">
+                <span>✦</span>
+                Protected administrator environment
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+
+        function togglePassword() {
+
+            const password = document.getElementById("adminPassword");
+
+            password.type =
+                password.type === "password"
+                ? "text"
+                : "password";
+
+        }
+
+    </script>
+
+</body>
+
+</html>

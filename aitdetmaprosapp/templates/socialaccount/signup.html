@@ -1,0 +1,72 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complete Your Profile | AITDETMAPROS</title>
+
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+
+<body>
+
+<div class="auth-container">
+    <div class="auth-card">
+
+        <div class="auth-header">
+            <h1>Almost There!</h1>
+            <p>Complete your profile to continue to AITDETMAPROS.</p>
+        </div>
+
+        <form method="POST" action="">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="form-errors">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="form-group">
+                <label for="{{ form.phone.id_for_label }}">Phone Number</label>
+                {{ form.phone }}
+                {% for error in form.phone.errors %}
+                    <small class="error-text">{{ error }}</small>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.company.id_for_label }}">Company / Organisation</label>
+                {{ form.company }}
+                {% for error in form.company.errors %}
+                    <small class="error-text">{{ error }}</small>
+                {% endfor %}
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.role.id_for_label }}">Your Role</label>
+                {{ form.role }}
+                {% for error in form.role.errors %}
+                    <small class="error-text">{{ error }}</small>
+                {% endfor %}
+            </div>
+
+            <button type="submit" class="auth-button">
+                Complete Registration
+            </button>
+        </form>
+
+        <p class="auth-footer">
+            Your profile information helps us personalise your experience.
+        </p>
+
+    </div>
+</div>
+
+</body>
+</html>

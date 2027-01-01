@@ -1,0 +1,679 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#08080B">
+
+    <title>My Profile | AITDETMAPROS</title>
+
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/css/intlTelInput.css">
+
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+</head>
+
+<body>
+
+<div class="background-glow glow-one"></div>
+<div class="background-glow glow-two"></div>
+
+
+<main class="profile-page">
+
+    <div class="profile-card">
+
+        <a href="{% url 'index' %}" class="back-link secondary-button profile-back-link">
+            ← Back to Homepage
+        </a>
+
+
+        <!-- PROFILE HEADER -->
+
+        <div class="profile-heading">
+
+            <div class="profile-avatar">
+
+                {% if profile.profile_picture %}
+
+                    <img
+                        src="{{ profile.profile_picture.url }}"
+                        alt="Profile picture"
+                        id="profileHeadingPreview"
+                    >
+
+                {% else %}
+
+                    <img
+                        src=""
+                        alt="Profile picture preview"
+                        id="profileHeadingPreview"
+                        style="display:none;"
+                    >
+
+                    <span id="profileHeadingPlaceholder"
+                          class="profile-avatar-placeholder">
+
+                        {% if user.first_name %}
+                            {{ user.first_name|first|upper }}
+                        {% elif user.email %}
+                            {{ user.email|first|upper }}
+                        {% else %}
+                            {{ user.username|first|upper }}
+                        {% endif %}
+
+                    </span>
+
+                {% endif %}
+
+            </div>
+
+
+            <div>
+
+                <div class="badge">
+                    ✦ ACCOUNT SETTINGS
+                </div>
+
+                <h1>
+                    My Profile
+                </h1>
+
+                <p class="subtitle">
+                    Manage your personal information and account security.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <!-- DJANGO MESSAGES -->
+
+        {% if messages %}
+
+            {% for message in messages %}
+
+                <div class="message {{ message.tags }}">
+                    {{ message }}
+                </div>
+
+            {% endfor %}
+
+        {% endif %}
+
+
+        <!-- PROFILE UPDATE FORM -->
+
+        <section class="profile-section" id="personal-information">
+
+            <div class="section-heading">
+
+                <div>
+                    <h2>Personal Information</h2>
+
+                    <p>
+                        Update your profile details and picture.
+                    </p>
+                </div>
+
+                <div class="section-icon">✧</div>
+
+            </div>
+
+
+            <form method="POST"
+                  enctype="multipart/form-data"
+                  novalidate>
+
+                {% csrf_token %}
+
+                <input type="hidden"
+                       name="form_type"
+                       value="profile">
+
+
+                <!-- PROFILE PICTURE -->
+
+                <div class="profile-picture-section">
+
+                    <div class="profile-picture-preview">
+
+                        {% if profile.profile_picture %}
+
+                            <img
+                                src="{{ profile.profile_picture.url }}"
+                                alt="Current profile picture"
+                                id="profileImagePreview"
+                            >
+
+                            <span
+                                class="profile-picture-placeholder"
+                                id="profileImagePlaceholder"
+                                style="display:none;">
+                            </span>
+
+                        {% else %}
+
+                            <img
+                                src=""
+                                alt="New profile picture preview"
+                                id="profileImagePreview"
+                                style="display:none;"
+                            >
+
+                            <span
+                                class="profile-picture-placeholder"
+                                id="profileImagePlaceholder">
+
+                                {% if user.first_name %}
+                                    {{ user.first_name|first|upper }}
+                                {% elif user.email %}
+                                    {{ user.email|first|upper }}
+                                {% else %}
+                                    {{ user.username|first|upper }}
+                                {% endif %}
+
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+
+                    <div class="profile-picture-details">
+
+                        <h3>Profile Picture</h3>
+
+                        <p>
+                            Upload a JPG, PNG or WEBP image.
+                            Maximum size: 5 MB.
+                        </p>
+
+                        <label for="id_profile_picture"
+                               class="profile-upload-button">
+
+                            Choose Picture
+
+                        </label>
+
+                        {{ profile_form.profile_picture }}
+
+                        {% for error in profile_form.profile_picture.errors %}
+
+                            <span class="error">{{ error }}</span>
+
+                        {% endfor %}
+
+
+                        {% if profile.profile_picture %}
+
+                            <div class="remove-picture-option">
+
+                                {{ profile_form.remove_profile_picture }}
+
+                                <label for="id_remove_profile_picture">
+                                    Remove current picture
+                                </label>
+
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+
+                <!-- PERSONAL DETAILS -->
+
+                <div class="profile-form-grid">
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.first_name.id_for_label }}">
+                            First Name
+                        </label>
+
+                        {{ profile_form.first_name }}
+
+                        {% for error in profile_form.first_name.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.last_name.id_for_label }}">
+                            Last Name
+                        </label>
+
+                        {{ profile_form.last_name }}
+
+                        {% for error in profile_form.last_name.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.email.id_for_label }}">
+                            Email Address
+                        </label>
+
+                        {{ profile_form.email }}
+
+                        {% for error in profile_form.email.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.phone.id_for_label }}">
+                            Phone Number
+                        </label>
+
+                        {{ profile_form.phone }}
+
+                        {% for error in profile_form.phone.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.company.id_for_label }}">
+                            Company
+                        </label>
+
+                        {{ profile_form.company }}
+
+                        {% for error in profile_form.company.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label for="{{ profile_form.role.id_for_label }}">
+                            User Role
+                        </label>
+
+                        {{ profile_form.role }}
+
+                        {% for error in profile_form.role.errors %}
+                            <span class="error">{{ error }}</span>
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+
+                {% if profile_form.non_field_errors %}
+
+                    <div class="error">
+                        {{ profile_form.non_field_errors }}
+                    </div>
+
+                {% endif %}
+
+
+                <button type="submit"
+                        class="profile-save-button">
+
+                    Save Profile Changes →
+
+                </button>
+
+            </form>
+
+        </section>
+
+        <section class="profile-section profile-role-section" aria-labelledby="profile-role-heading">
+            <div class="section-heading">
+                <div>
+                    <h2 id="profile-role-heading">Your Role</h2>
+                    <p>Your role determines which machine features are available to your account.</p>
+                </div>
+                <div class="section-icon" aria-hidden="true">✦</div>
+            </div>
+            <div class="profile-role-display">
+                <span class="profile-role-badge">{{ profile.get_role_display }}</span>
+                <p>
+                    {% if profile.role == "Maintenance Technician" %}
+                        You can create machine profiles, manage reference recordings, train models, and test machine sounds.
+                    {% elif profile.role == "Machine Operator" %}
+                        You can browse machine profiles, test trained models, view your results, and rate profiles after testing.
+                    {% else %}
+                        Your account role is managed by an administrator.
+                    {% endif %}
+                </p>
+            </div>
+        </section>
+
+
+        <!-- PASSWORD SECTION -->
+
+        <section class="profile-section password-section" id="password-section">
+
+            <div class="section-heading">
+
+                <div>
+
+                    <h2>{% if has_password %}Change Password{% else %}Set Password{% endif %}</h2>
+
+                    <p>
+                        {% if has_password %}
+                            Keep your account secure with a strong password.
+                        {% else %}
+                            Add a password so you can also sign in with your email.
+                        {% endif %}
+                    </p>
+
+                </div>
+
+                <div class="section-icon">⌑</div>
+
+            </div>
+
+
+            <form method="POST" novalidate>
+
+                {% csrf_token %}
+
+                <input type="hidden"
+                       name="form_type"
+                       value="password">
+
+
+                {% if has_password %}
+                <div class="form-group">
+
+                    <label for="{{ password_form.old_password.id_for_label }}">
+                        Current Password
+                    </label>
+
+                    {{ password_form.old_password }}
+
+                    {% for error in password_form.old_password.errors %}
+                        <span class="error">{{ error }}</span>
+                    {% endfor %}
+
+                </div>
+                {% endif %}
+
+
+                <div class="form-group">
+
+                    <label for="{{ password_form.new_password1.id_for_label }}">
+                        {% if has_password %}New Password{% else %}Create Password{% endif %}
+                    </label>
+
+                    {{ password_form.new_password1 }}
+
+                    {% for error in password_form.new_password1.errors %}
+                        <span class="error">{{ error }}</span>
+                    {% endfor %}
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label for="{{ password_form.new_password2.id_for_label }}">
+                        {% if has_password %}Confirm New Password{% else %}Confirm Password{% endif %}
+                    </label>
+
+                    {{ password_form.new_password2 }}
+
+                    {% for error in password_form.new_password2.errors %}
+                        <span class="error">{{ error }}</span>
+                    {% endfor %}
+
+                </div>
+
+
+                <button type="submit"
+                        class="password-save-button">
+
+                    Update Password →
+
+                </button>
+
+            </form>
+
+        </section>
+
+
+        <div class="profile-footer">
+
+            <span>AITDETMAPROS</span>
+
+            <p>
+                Intelligent Machine Fault Detection
+            </p>
+
+        </div>
+
+    </div>
+
+</main>
+
+
+<script src="https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/intlTelInput.min.js"></script>
+
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    // ----------------------------------
+    // PROFILE IMAGE LIVE PREVIEW
+    // ----------------------------------
+
+    const pictureInput = document.getElementById("id_profile_picture");
+
+    const preview = document.getElementById("profileImagePreview");
+
+    const headingPreview = document.getElementById("profileHeadingPreview");
+
+    const placeholder = document.getElementById("profileImagePlaceholder");
+
+    const headingPlaceholder = document.getElementById("profileHeadingPlaceholder");
+
+    const removeCheckbox = document.getElementById("id_remove_profile_picture");
+
+
+    if (pictureInput) {
+
+        pictureInput.addEventListener("change", function () {
+
+            const file = this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+
+                alert("Please select a JPG, PNG or WEBP image.");
+
+                this.value = "";
+
+                return;
+            }
+
+            if (file.size > 5 * 1024 * 1024) {
+
+                alert("Image size must not exceed 5 MB.");
+
+                this.value = "";
+
+                return;
+            }
+
+            if (removeCheckbox) {
+                removeCheckbox.checked = false;
+            }
+
+            const reader = new FileReader();
+
+            reader.onload = function (event) {
+
+                if (preview) {
+
+                    preview.src = event.target.result;
+
+                    preview.style.display = "block";
+
+                }
+
+                if (headingPreview) {
+
+                    headingPreview.src = event.target.result;
+
+                    headingPreview.style.display = "block";
+
+                }
+
+                if (placeholder) {
+                    placeholder.style.display = "none";
+                }
+
+                if (headingPlaceholder) {
+                    headingPlaceholder.style.display = "none";
+                }
+
+            };
+
+            reader.readAsDataURL(file);
+
+        });
+
+    }
+
+
+    // ----------------------------------
+    // REMOVE IMAGE PREVIEW
+    // ----------------------------------
+
+    if (removeCheckbox) {
+
+        removeCheckbox.addEventListener("change", function () {
+
+            if (!this.checked) {
+                return;
+            }
+
+            if (pictureInput) {
+                pictureInput.value = "";
+            }
+
+            if (preview) {
+                preview.style.display = "none";
+            }
+
+            if (headingPreview) {
+                headingPreview.style.display = "none";
+            }
+
+            if (placeholder) {
+                placeholder.style.display = "flex";
+            }
+
+            if (headingPlaceholder) {
+                headingPlaceholder.style.display = "flex";
+            }
+
+        });
+
+    }
+
+
+    // ----------------------------------
+    // INTERNATIONAL PHONE INPUT
+    // ----------------------------------
+
+    const phoneInput = document.getElementById(
+        "{{ profile_form.phone.id_for_label }}"
+    );
+
+    if (phoneInput && window.intlTelInput) {
+
+        const iti = window.intlTelInput(phoneInput, {
+
+            initialCountry: "in",
+
+            separateDialCode: true,
+
+            nationalMode: false,
+
+            loadUtils: () => import(
+                "https://cdn.jsdelivr.net/npm/intl-tel-input@25.3.1/build/js/utils.js"
+            )
+
+        });
+
+        const profileForm = phoneInput.closest("form");
+
+        if (profileForm) {
+
+            profileForm.addEventListener("submit", function (event) {
+
+                if (phoneInput.value.trim()) {
+
+                    if (!iti.isValidNumber()) {
+
+                        event.preventDefault();
+
+                        alert("Please enter a valid phone number.");
+
+                        phoneInput.focus();
+
+                        return;
+                    }
+
+                    phoneInput.value = iti.getNumber();
+
+                }
+
+            });
+
+        }
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>

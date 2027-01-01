@@ -1,0 +1,504 @@
+/* Shared liquid-glass motion layer */
+:root {
+    --motion-ease: cubic-bezier(.2, .8, .2, 1);
+    --motion-spring: cubic-bezier(.16, 1.3, .3, 1);
+}
+
+.motion-ready {
+    --pointer-x: 50%;
+    --pointer-y: 50%;
+}
+
+.motion-magnetic {
+    will-change: transform;
+    transform: translate3d(var(--magnetic-x, 0), var(--magnetic-y, 0), 0);
+    transition: transform .18s var(--motion-ease), box-shadow .25s var(--motion-ease);
+}
+
+.motion-magnetic:hover {
+    box-shadow: 0 12px 34px rgba(255, 79, 163, .18);
+}
+
+.motion-magnetic:active,
+.motion-squash:active {
+    transform: translate3d(var(--magnetic-x, 0), var(--magnetic-y, 0), 0) scale(.96);
+}
+
+.motion-hold {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.motion-hold::after {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(255,255,255,.16), rgba(255,121,184,.28));
+    content: "";
+    mix-blend-mode: screen;
+    pointer-events: none;
+    transform: scaleX(var(--hold-progress, 0));
+    transform-origin: left;
+}
+
+.motion-hold.is-holding {
+    animation: motionHoldPulse .7s ease-in-out infinite alternate;
+}
+
+.motion-hold.is-held {
+    animation: motionSuccessPop .45s var(--motion-spring);
+}
+
+.motion-pill {
+    position: relative;
+    isolation: isolate;
+}
+
+.motion-pill::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4px;
+    border-radius: 999px;
+    background: rgba(255,121,184,.10);
+    content: "";
+    opacity: 0;
+    transform: scale(.72);
+    transition: opacity .25s var(--motion-ease), transform .35s var(--motion-spring);
+}
+
+.motion-pill:hover::before,
+.motion-pill:focus-visible::before,
+.motion-pill.is-active::before {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.motion-menu {
+    transform-origin: var(--menu-origin-x, 92%) var(--menu-origin-y, 0%);
+}
+
+.nav-profile-menu[open] .motion-menu {
+    animation: motionMenuMorph .32s var(--motion-spring);
+}
+
+.nav-profile-menu[open] .nav-profile-arrow {
+    transform: rotate(180deg);
+}
+
+.motion-search {
+    transition: width .35s var(--motion-spring), border-color .25s ease, box-shadow .25s ease;
+}
+
+.motion-search:focus {
+    width: min(100%, 310px);
+    box-shadow: 0 0 0 4px rgba(255,121,184,.10), 0 12px 32px rgba(0,0,0,.18);
+}
+
+.motion-tilt {
+    --tilt-x: 0deg;
+    --tilt-y: 0deg;
+    --tilt-v: 0deg;
+    transform:
+        perspective(900px)
+        rotateX(var(--tilt-x))
+        rotateY(var(--tilt-y))
+        rotateZ(var(--tilt-v));
+    transform-style: preserve-3d;
+    transition: transform .18s var(--motion-ease), box-shadow .25s ease;
+    will-change: transform;
+}
+
+.motion-tilt:hover {
+    box-shadow: 0 22px 55px rgba(0,0,0,.38), 0 0 28px rgba(255,79,163,.08);
+}
+
+.motion-number {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+}
+
+.motion-number.is-popping {
+    animation: motionNumberPop .5s var(--motion-spring);
+}
+
+.motion-text-reveal {
+    overflow: hidden;
+}
+
+.motion-text-reveal > span,
+.motion-text-reveal {
+    animation: motionTextReveal .7s var(--motion-ease) both;
+}
+
+.motion-plus {
+    position: relative;
+}
+
+.motion-plus::after {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 50%;
+    background: rgba(255,121,184,.12);
+    color: var(--pink-soft, #ffacd1);
+    content: "+";
+    opacity: 0;
+    transform: rotate(-90deg) scale(.55);
+    transition: opacity .25s ease, transform .35s var(--motion-spring);
+}
+
+.motion-plus:hover::after,
+.motion-plus:focus-within::after {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+}
+
+.motion-avatar {
+    transition: transform .35s var(--motion-spring), filter .25s ease;
+}
+
+.motion-avatar:hover {
+    transform: translateY(-3px) scale(1.08) rotate(2deg);
+    filter: drop-shadow(0 8px 18px rgba(255,79,163,.24));
+}
+
+.motion-card-stack {
+    transition: transform .35s var(--motion-ease), box-shadow .35s ease;
+}
+
+.motion-card-stack:hover {
+    transform: translateY(-7px) rotateX(1deg);
+    box-shadow: -8px 10px 0 rgba(255,121,184,.055), 0 26px 70px rgba(0,0,0,.42);
+}
+
+.motion-error {
+    animation: motionErrorShake .42s ease;
+}
+
+.motion-clear-wrap {
+    position: relative;
+}
+
+.motion-clear-button {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,.08);
+    color: var(--cream, #fff8ed);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%) scale(.7);
+    transition: opacity .2s ease, transform .25s var(--motion-spring);
+}
+
+.motion-clear-button[hidden] {
+    display: none !important;
+}
+
+.motion-clear-wrap.has-value .motion-clear-button {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+}
+
+.motion-clear-wrap input {
+    padding-right: 46px;
+}
+
+.motion-skeleton {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    background: rgba(255,255,255,.06);
+}
+
+.motion-skeleton::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.13), transparent);
+    content: "";
+    transform: translateX(-100%);
+    animation: motionSkeleton 1.35s ease-in-out infinite;
+}
+
+.motion-skeleton.is-loaded::after {
+    display: none;
+}
+
+.motion-progress {
+    position: relative;
+}
+
+.motion-progress.is-progressing {
+    pointer-events: none;
+}
+
+.motion-progress.is-progressing::before {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent);
+    content: "";
+    animation: motionProgress 1.1s ease-in-out infinite;
+}
+
+.motion-success {
+    animation: motionSuccessPop .45s var(--motion-spring);
+}
+
+.motion-success::before {
+    content: "✓";
+    margin-right: 7px;
+}
+
+.motion-checkbox {
+    appearance: none;
+    display: inline-grid;
+    width: 21px;
+    height: 21px;
+    place-content: center;
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 7px;
+    background: rgba(255,255,255,.055);
+    cursor: pointer;
+    transition: background .25s ease, border-color .25s ease, transform .25s var(--motion-spring);
+}
+
+.motion-checkbox:checked {
+    border-color: var(--pink, #ff79b9);
+    background: linear-gradient(135deg, var(--pink-light, #ffb2d5), var(--pink, #ff79b9));
+    transform: scale(1.08);
+}
+
+.motion-checkbox:checked::before {
+    color: #241019;
+    content: "✓";
+    font-size: 13px;
+    font-weight: 900;
+    animation: motionCheck .28s var(--motion-spring);
+}
+
+.motion-swap-text {
+    display: inline-grid;
+}
+
+.role-selector {
+    position: relative;
+    width: 100%;
+}
+
+.role-native {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+}
+
+.role-selector-trigger,
+.role-selector-option {
+    width: 100%;
+    border: 1px solid rgba(255,255,255,.12);
+    color: var(--cream, #fff8ed);
+    background:
+        radial-gradient(ellipse at 10% 0%, rgba(255,121,184,.11), transparent 55%),
+        rgba(255,255,255,.045);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.role-selector-trigger {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-height: 68px;
+    padding: 12px 48px 12px 14px;
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 28px rgba(0,0,0,.18);
+    backdrop-filter: blur(18px);
+    transition: border-color .25s ease, box-shadow .25s ease, transform .25s var(--motion-spring);
+}
+
+.role-selector-trigger:hover,
+.role-selector-trigger[aria-expanded="true"] {
+    border-color: rgba(255,121,184,.42);
+    box-shadow: 0 0 0 4px rgba(255,121,184,.08), 0 16px 35px rgba(0,0,0,.24);
+}
+
+.role-selector-icon {
+    display: grid;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(255,121,184,.22), rgba(168,121,255,.16));
+    font-size: 18px;
+}
+
+.role-selector-copy {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+}
+
+.role-selector-copy strong {
+    color: var(--cream, #fff8ed);
+    font-size: 14px;
+}
+
+.role-selector-copy small {
+    color: var(--muted, #a49aa7);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.role-selector-chevron {
+    position: absolute;
+    right: 18px;
+    color: var(--pink-soft, #ffacd1);
+    font-size: 18px;
+    transition: transform .25s var(--motion-spring);
+}
+
+.role-selector-trigger[aria-expanded="true"] .role-selector-chevron {
+    transform: rotate(180deg);
+}
+
+.role-selector-menu {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 9px);
+    right: 0;
+    left: 0;
+    display: grid;
+    gap: 7px;
+    padding: 8px;
+    border: 1px solid rgba(255,121,184,.24);
+    border-radius: 20px;
+    background: rgba(18,15,22,.96);
+    box-shadow: 0 24px 65px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.08);
+    backdrop-filter: blur(28px);
+    transform-origin: top center;
+    animation: roleMenuOpen .28s var(--motion-spring);
+}
+
+.role-selector-menu[hidden] {
+    display: none;
+}
+
+.role-selector-option {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 12px;
+    border-color: transparent;
+    border-radius: 14px;
+    background: transparent;
+    transition: background .2s ease, border-color .2s ease, transform .25s var(--motion-spring);
+}
+
+.role-selector-option:hover,
+.role-selector-option:focus-visible,
+.role-selector-option[aria-selected="true"] {
+    border-color: rgba(255,121,184,.22);
+    background: rgba(255,121,184,.09);
+    outline: none;
+    transform: translateX(3px);
+}
+
+@keyframes roleMenuOpen {
+    from { opacity: 0; transform: translateY(-7px) scale(.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.motion-swap-text > span {
+    grid-area: 1 / 1;
+    transition: opacity .25s ease, transform .35s var(--motion-spring);
+}
+
+.motion-swap-text > span + span {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transform: translateY(55%) rotate(5deg);
+}
+
+.motion-swap-text:hover > span:first-child,
+.motion-swap-text:focus-visible > span:first-child {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transform: translateY(-55%) rotate(-5deg);
+}
+
+.motion-swap-text:hover > span + span,
+.motion-swap-text:focus-visible > span + span {
+    opacity: 1 !important;
+    visibility: visible !important;
+    transform: translateY(0) rotate(0);
+}
+
+@keyframes motionHoldPulse {
+    to { filter: brightness(1.15); transform: scale(.985); }
+}
+@keyframes motionSuccessPop {
+    0% { transform: scale(.92); }
+    60% { transform: scale(1.06); }
+    100% { transform: scale(1); }
+}
+@keyframes motionMenuMorph {
+    from { opacity: 0; transform: scale(.86) translateY(-8px); border-radius: 28px; }
+    to { opacity: 1; transform: scale(1) translateY(0); border-radius: 15px; }
+}
+@keyframes motionNumberPop {
+    0% { opacity: .45; transform: translateY(8px) scale(.86); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes motionTextReveal {
+    from { opacity: 0; transform: translateY(18px); clip-path: inset(100% 0 0 0); }
+    to { opacity: 1; transform: translateY(0); clip-path: inset(0); }
+}
+@keyframes motionErrorShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-7px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-3px); }
+}
+@keyframes motionSkeleton {
+    to { transform: translateX(100%); }
+}
+@keyframes motionProgress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+@keyframes motionCheck {
+    from { opacity: 0; transform: scale(.2) rotate(-35deg); }
+    to { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+    }
+    .motion-magnetic,
+    .motion-tilt {
+        transform: none !important;
+    }
+}

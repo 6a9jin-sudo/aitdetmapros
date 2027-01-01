@@ -1,0 +1,318 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#08080B">
+    <title>Google Sign-In | AITDETMAPROS</title>
+    <script src="{% static 'js/theme.js' %}?v=3"></script>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261230-no-page-enter">
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=2">
+    <style>
+        .social-error-page {
+            box-sizing: border-box;
+            display: grid;
+            min-height: 100svh;
+            place-items: center;
+            padding: clamp(24px, 6vw, 72px) 20px;
+            color: var(--theme-text);
+        }
+
+        .social-error-card {
+            box-sizing: border-box;
+            width: min(100%, 700px);
+            padding: clamp(32px, 7vw, 68px);
+            overflow: hidden;
+            border: 1px solid var(--theme-border);
+            border-radius: 32px;
+            background:
+                radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--theme-pink) 12%, transparent), transparent 44%),
+                var(--theme-surface);
+            box-shadow: var(--theme-shadow), inset 0 1px 0 rgba(255, 255, 255, .08);
+            text-align: left;
+        }
+
+        .social-error-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: clamp(44px, 8vw, 68px);
+        }
+
+        .social-error-brand-mark {
+            display: grid;
+            width: 48px;
+            height: 48px;
+            flex: 0 0 48px;
+            place-items: center;
+            border: 1px solid color-mix(in srgb, var(--theme-pink) 34%, transparent);
+            border-radius: 16px;
+            background: color-mix(in srgb, var(--theme-pink) 14%, transparent);
+            color: var(--theme-pink);
+            font-size: 18px;
+            font-weight: 850;
+            letter-spacing: -.06em;
+        }
+
+        .social-error-brand-copy {
+            min-width: 0;
+        }
+
+        .social-error-brand-copy strong {
+            display: block;
+            color: var(--theme-text);
+            font-size: 15px;
+            letter-spacing: .01em;
+        }
+
+        .social-error-brand-copy span {
+            display: block;
+            margin-top: 4px;
+            color: var(--theme-muted);
+            font-size: 12px;
+        }
+
+        .social-error-heading {
+            display: grid;
+            grid-template-columns: 54px minmax(0, 1fr);
+            align-items: start;
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+
+        .social-error-symbol {
+            display: grid;
+            width: 54px;
+            height: 54px;
+            place-items: center;
+            border: 1px solid color-mix(in srgb, var(--theme-pink) 36%, transparent);
+            border-radius: 19px;
+            background: color-mix(in srgb, var(--theme-pink) 12%, transparent);
+            color: var(--theme-pink);
+            font-size: 25px;
+            font-weight: 700;
+        }
+
+        .social-error-kicker {
+            margin: 0 0 8px;
+            color: var(--theme-pink);
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: .16em;
+        }
+
+        .social-error-title {
+            margin: 0;
+            color: var(--theme-text);
+            font-size: clamp(27px, 5vw, 40px);
+            line-height: 1.13;
+            letter-spacing: -.045em;
+        }
+
+        .social-error-description {
+            max-width: 52ch;
+            margin: 0 0 36px 72px;
+            color: var(--theme-muted);
+            font-size: 15px;
+            line-height: 1.85;
+        }
+
+        .social-error-message {
+            margin: 0 0 30px 72px;
+            padding: 17px 19px;
+            border: 1px solid var(--theme-border);
+            border-radius: 14px;
+            background: color-mix(in srgb, var(--theme-surface-strong) 72%, transparent);
+            color: var(--theme-text);
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .social-error-message p {
+            margin: 0;
+        }
+
+        .social-error-message p + p {
+            margin-top: 8px;
+        }
+
+        .social-error-options-label {
+            margin: 0 0 12px 72px;
+            color: var(--theme-text);
+            font-size: 13px;
+            font-weight: 750;
+            letter-spacing: .01em;
+        }
+
+        .social-error-actions {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 14px;
+            margin-left: 72px;
+        }
+
+        .social-error-action {
+            box-sizing: border-box;
+            display: inline-flex;
+            min-height: 56px;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 12px 18px;
+            border: 1px solid var(--theme-border);
+            border-radius: 16px;
+            color: var(--theme-text);
+            font-size: 14px;
+            font-weight: 750;
+            text-align: center;
+            text-decoration: none;
+            transition: transform .22s ease, border-color .22s ease, background .22s ease, box-shadow .22s ease;
+        }
+
+        .social-error-action-primary {
+            border-color: transparent;
+            background: linear-gradient(130deg, var(--theme-pink-soft), var(--theme-pink));
+            box-shadow: 0 12px 28px color-mix(in srgb, var(--theme-pink) 20%, transparent);
+            color: #1b1017;
+        }
+
+        .social-error-action-secondary {
+            background: color-mix(in srgb, var(--theme-surface-strong) 72%, transparent);
+        }
+
+        .social-error-action:hover {
+            transform: translateY(-2px);
+            border-color: color-mix(in srgb, var(--theme-pink) 45%, var(--theme-border));
+        }
+
+        .social-error-action:focus-visible {
+            outline: 3px solid color-mix(in srgb, var(--theme-pink) 65%, white);
+            outline-offset: 3px;
+        }
+
+        .social-error-footnote {
+            margin: 25px 0 0 72px;
+            color: var(--theme-muted);
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .social-error-debug {
+            margin: 24px 0 0 72px;
+            padding: 15px 17px;
+            overflow-wrap: anywhere;
+            border: 1px solid var(--theme-border);
+            border-radius: 14px;
+            background: color-mix(in srgb, var(--theme-surface-strong) 72%, transparent);
+            color: var(--theme-muted);
+            font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+
+        .social-error-debug strong {
+            display: block;
+            margin-bottom: 5px;
+            color: var(--theme-text);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 750;
+            line-height: 1.5;
+        }
+
+        @media (max-width: 560px) {
+            .social-error-card {
+                border-radius: 26px;
+            }
+
+            .social-error-heading {
+                grid-template-columns: 44px minmax(0, 1fr);
+                gap: 13px;
+            }
+
+            .social-error-symbol {
+                width: 44px;
+                height: 44px;
+                border-radius: 15px;
+                font-size: 21px;
+            }
+
+            .social-error-description,
+            .social-error-message,
+            .social-error-options-label,
+            .social-error-actions,
+            .social-error-footnote,
+            .social-error-debug {
+                margin-left: 0;
+            }
+
+            .social-error-actions {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .social-error-action {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body class="auth-page social-error-page">
+    <main class="social-error-card">
+        <div class="social-error-brand" aria-label="AITDETMAPROS">
+            <div class="social-error-brand-mark" aria-hidden="true">AI</div>
+            <div class="social-error-brand-copy">
+                <strong>AITDETMAPROS</strong>
+                <span>Intelligent Machine Fault Detection</span>
+            </div>
+        </div>
+
+        <div class="social-error-heading">
+            <div class="social-error-symbol" aria-hidden="true">!</div>
+            <div>
+                <p class="social-error-kicker">GOOGLE AUTHENTICATION</p>
+                <h1 class="social-error-title">Google sign-in couldn’t be completed</h1>
+            </div>
+        </div>
+
+        <p class="social-error-description">
+            We couldn’t finish connecting to Google. Please try again. If you already have an account, sign in rather than registering again.
+        </p>
+
+        {% if messages %}
+            <div class="social-error-message" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <p class="social-error-options-label">Choose how you’d like to continue</p>
+        <nav class="social-error-actions" aria-label="Account options">
+            <a class="social-error-action social-error-action-primary" href="{% url 'login' %}">
+                Go to Sign In <span aria-hidden="true">→</span>
+            </a>
+            <a class="social-error-action social-error-action-secondary" href="{% url 'register' %}">
+                Create a new account
+            </a>
+        </nav>
+
+        <p class="social-error-footnote">
+            Your account is safe. You can retry sign-in at any time.
+        </p>
+
+        {% if "127.0.0.1" in request.get_host or "localhost" in request.get_host %}
+            <div class="social-error-debug" role="status">
+                <strong>Local development diagnostic</strong>
+                Error: {{ auth_error.code|default:"unknown" }}.
+                {% if auth_error.exception %}
+                    {{ auth_error.exception }}
+                    {% if auth_error_cause %} — {{ auth_error_cause }}{% endif %}
+                {% else %}
+                    No provider exception was supplied; this usually indicates a missing, expired, or already-used OAuth state.
+                {% endif %}
+            </div>
+        {% endif %}
+    </main>
+</body>
+</html>

@@ -1,0 +1,331 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Admin Dashboard | AITDETMAPROS</title>
+
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-no-page-enter">
+
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+
+<body class="admin-body">
+
+    <div class="background-bubble bubble-one"></div>
+    <div class="background-bubble bubble-two"></div>
+
+    <div class="dashboard-layout">
+
+        <!-- SIDEBAR -->
+
+        <aside class="sidebar">
+
+            <div class="sidebar-logo">
+
+                <span class="logo-icon">A</span>
+
+                <div>
+                    <strong>AITDETMAPROS</strong>
+                    <small>ADMINISTRATION</small>
+                </div>
+
+            </div>
+
+            <div class="sidebar-label">MAIN MENU</div>
+
+            <a href="{% url 'admin_dashboard' %}" class="side-link active">
+                <span>⌂</span> Dashboard
+            </a>
+
+            <a href="{% url 'admin_users' %}" class="side-link">
+                <span>♙</span> User Management
+            </a>
+
+            <a href="{% url 'admin_machine_profiles' %}" class="side-link">
+                <span>⚙</span> Machine Profiles
+            </a>
+
+            <div class="sidebar-bottom">
+
+                <div class="admin-profile">
+
+                    <div class="profile-avatar">A</div>
+
+                    <div>
+                        <strong>Administrator</strong>
+                        <small>System Control</small>
+                    </div>
+
+                </div>
+
+                <form method="POST" action="{% url 'admin_logout' %}">
+                    {% csrf_token %}
+
+                    <button type="submit" class="logout-button">
+                        ↪ Logout
+                    </button>
+
+                </form>
+
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+
+        <main class="dashboard-main">
+
+            <header class="topbar">
+
+                <div>
+                    <p class="eyebrow">SYSTEM OVERVIEW</p>
+                    <h1>Dashboard<span>.</span></h1>
+                </div>
+
+                <div class="topbar-right">
+
+                    <span class="online-indicator"></span>
+                    System Active
+
+                </div>
+
+            </header>
+
+
+            <section class="welcome-card">
+
+                <div>
+
+                    <span class="small-tag">ADMIN CONTROL CENTRE</span>
+
+                    <h2>Manage your platform.</h2>
+
+                    <p>
+                        Manage member accounts and oversee the shared
+                        machine library, reference audio, and trained models.
+                    </p>
+
+                    <div class="action-buttons">
+                        <a href="{% url 'admin_users' %}" class="pink-button small-button">
+                            Manage Users →
+                        </a>
+                        <a href="{% url 'admin_machine_profiles' %}" class="edit-button">
+                            Machine Profiles →
+                        </a>
+                    </div>
+
+                </div>
+
+                <div class="welcome-decoration">
+                    ✦
+                </div>
+
+            </section>
+
+
+            <!-- STATISTICS -->
+
+            <section class="stats-grid">
+
+                <div class="stat-card">
+
+                    <div class="stat-icon">♙</div>
+
+                    <p>Total Users</p>
+
+                    <h2>{{ total_users }}</h2>
+
+                    <span>Registered accounts</span>
+
+                </div>
+
+                <div class="stat-card">
+
+                    <div class="stat-icon">✓</div>
+
+                    <p>Active Users</p>
+
+                    <h2>{{ active_users }}</h2>
+
+                    <span>Currently active</span>
+
+                </div>
+
+                <div class="stat-card">
+
+                    <div class="stat-icon">◌</div>
+
+                    <p>Inactive Users</p>
+
+                    <h2>{{ inactive_users }}</h2>
+
+                    <span>Deactivated accounts</span>
+
+                </div>
+
+            </section>
+
+
+            <!-- ROLE STATISTICS -->
+
+            <section class="section-block">
+
+                <div class="section-heading">
+
+                    <div>
+                        <p class="eyebrow">USER DISTRIBUTION</p>
+                        <h2>Account Roles</h2>
+                    </div>
+
+                </div>
+
+                <div class="role-grid">
+
+                    <div class="glass-card">
+
+                        <span class="role-number">
+                            {{ total_operators }}
+                        </span>
+
+                        <h3>Machine Operators</h3>
+
+                        <p>Operating machine accounts</p>
+
+                    </div>
+
+                    <div class="glass-card">
+
+                        <span class="role-number">
+                            {{ total_technicians }}
+                        </span>
+
+                        <h3>Maintenance Technicians</h3>
+
+                        <p>Maintenance team accounts</p>
+
+                    </div>
+
+                    <div class="glass-card">
+
+                        <span class="role-number">
+                            {{ total_admin_roles }}
+                        </span>
+
+                        <h3>Admin-designated Profiles</h3>
+
+                        <p>Profiles assigned the Admin role</p>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- RECENT USERS -->
+
+            <section class="section-block">
+
+                <div class="section-heading">
+
+                    <div>
+                        <p class="eyebrow">LATEST REGISTRATIONS</p>
+                        <h2>Recent Users</h2>
+                    </div>
+
+                    <a href="{% url 'admin_users' %}" class="text-link">
+                        View All →
+                    </a>
+
+                </div>
+
+                <div class="table-card">
+
+                    <div class="table-scroll">
+
+                        <table>
+
+                            <thead>
+
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Email</th>
+                                    <th>Joined</th>
+                                    <th>Status</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                {% for user in recent_users %}
+
+                                <tr>
+
+                                    <td>
+                                        {{ user.first_name }} {{ user.last_name }}
+                                    </td>
+
+                                    <td>{{ user.email }}</td>
+
+                                    <td>{{ user.date_joined|date:"d M Y" }}</td>
+
+                                    <td>
+
+                                        {% if user.is_active %}
+
+                                            <span class="status active">
+                                                Active
+                                            </span>
+
+                                        {% else %}
+
+                                            <span class="status inactive">
+                                                Inactive
+                                            </span>
+
+                                        {% endif %}
+
+                                    </td>
+
+                                </tr>
+
+                                {% empty %}
+
+                                <tr>
+                                    <td colspan="4">No users registered yet.</td>
+                                </tr>
+
+                                {% endfor %}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <footer class="dashboard-footer">
+                AITDETMAPROS · ADMIN CONTROL CENTRE
+            </footer>
+
+        </main>
+
+    </div>
+
+</body>
+
+</html>

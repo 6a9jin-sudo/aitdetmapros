@@ -1,0 +1,36 @@
+{% load static %}
+<script src="{% static 'js/theme.js' %}?v=3"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delete Machine Profile | AITDETMAPROS</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}?v=20261230-no-page-enter">
+    <script src="{% static 'js/motion.js' %}?v=5" defer></script>
+    <link rel="stylesheet" href="{% static 'css/theme.css' %}?v=3">
+</head>
+<body class="admin-body">
+    <div class="background-bubble bubble-one"></div>
+    <div class="background-bubble bubble-two"></div>
+    <main class="delete-wrapper">
+        <section class="delete-card">
+            <div class="delete-icon">!</div>
+            <span class="small-tag">GLOBAL MACHINE CONTROL</span>
+            <h1>Delete <span>Profile?</span></h1>
+            <p>This permanently removes the shared machine profile and all related data for every user.</p>
+            <div class="delete-user-info">
+                <strong>{{ machine.name }}</strong>
+                <small>Created by {{ machine.user.get_full_name|default:machine.user.username }} · {{ machine.user.email }}</small>
+                <small>{{ sample_count }} shared recordings · {{ model_count }} model versions · {{ analysis_count }} analyses</small>
+            </div>
+            <p class="warning-text">The image, reference recordings, trained models, test audio, and analysis history will also be deleted. This cannot be undone.</p>
+            <form method="POST">
+                {% csrf_token %}
+                <button type="submit" class="danger-button">Yes, Delete Machine Globally</button>
+                <a href="{% url 'admin_machine_profile_detail' machine.pk %}" class="cancel-button">Cancel</a>
+            </form>
+        </section>
+    </main>
+</body>
+</html>
