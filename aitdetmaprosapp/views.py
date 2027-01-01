@@ -262,7 +262,7 @@ def machine_profiles(request):
 @login_required
 def machine_profile_detail(request, machine_id):
     machine = get_object_or_404(
-        MachineProfile,
+        MachineProfile.objects.select_related("user", "user__userprofile"),
         pk=machine_id,
     )
     role = _user_role(request.user)

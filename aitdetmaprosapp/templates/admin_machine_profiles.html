@@ -118,7 +118,13 @@
                                         <strong>{{ machine.name }}</strong>
                                         <small class="machine-row-description">{{ machine.description|truncatechars:100 }}</small>
                                     </td>
-                                    <td>{{ machine.user.get_full_name|default:machine.user.username }}<small class="machine-row-description">{{ machine.user.email }}</small></td>
+                                    <td>
+                                        {{ machine.user.get_full_name|default:machine.user.username }}
+                                        {% if machine.user.userprofile.role == "Maintenance Technician" and machine.user.userprofile.is_verified %}
+                                            <span class="admin-verified-badge" role="img" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓</span>
+                                        {% endif %}
+                                        <small class="machine-row-description">{{ machine.user.email }}</small>
+                                    </td>
                                     <td>{{ machine.user.userprofile.company_display|default:"Not provided" }}</td>
                                     <td>{{ machine.sample_count }}</td>
                                     <td>{{ machine.model_count }}</td>

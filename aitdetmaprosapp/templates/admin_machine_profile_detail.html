@@ -61,7 +61,17 @@
                     </div>
                 </div>
                 <div class="machine-metadata-grid">
-                    <div><span>Creator</span><strong>{{ machine.user.get_full_name|default:machine.user.username }}</strong><small>{{ machine.user.email }}</small></div>
+                    <div>
+                        <span>Creator</span>
+                        <strong>
+                            {{ machine.user.get_full_name|default:machine.user.username }}
+                            {% if machine.user.userprofile.role == "Maintenance Technician" and machine.user.userprofile.is_verified %}
+                                <span class="admin-verified-badge" role="img" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓</span>
+                            {% endif %}
+                        </strong>
+                        <small>{{ machine.user.email }}</small>
+                    </div>
+                    <div><span>Company</span><strong>{{ machine.user.userprofile.company_display|default:"Not provided" }}</strong></div>
                     <div><span>Created</span><strong>{{ machine.created_at|date:"d M Y, H:i" }}</strong></div>
                     <div><span>Audio revision</span><strong>{{ machine.audio_revision }}</strong><small>Changes to training reference recordings</small></div>
                     <div><span>Latest model status</span>

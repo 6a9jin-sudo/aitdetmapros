@@ -1152,6 +1152,11 @@ class AdminMachineManagementTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
     def test_admin_can_filter_profiles_by_creator_and_view_all_details(self):
+        self.owner.first_name = "Casey"
+        self.owner.last_name = "Morgan"
+        self.owner.save(update_fields=["first_name", "last_name"])
+        self.owner.userprofile.is_verified = True
+        self.owner.userprofile.save(update_fields=["is_verified"])
         machine = MachineProfile.objects.create(
             user=self.owner,
             name="Admin inspected press",
@@ -1193,6 +1198,9 @@ class AdminMachineManagementTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, machine.name)
+        self.assertContains(response, "Example Company")
+        self.assertContains(response, "Casey Morgan")
+        self.assertContains(response, 'class="admin-verified-badge"')
         self.assertNotContains(response, "Unfiltered machine")
 
         response = self.client.get(reverse(
@@ -1201,6 +1209,8 @@ class AdminMachineManagementTests(TestCase):
         ))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, machine.description)
+        self.assertContains(response, "Example Company")
+        self.assertContains(response, 'class="admin-verified-badge"')
         self.assertContains(response, self.owner.email)
         self.assertContains(response, self.contributor.email)
         self.assertContains(response, "v3")
@@ -1641,6 +1651,39 @@ class MachineProfileTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, machine.name)
         self.assertContains(response, "Not provided")
+        self.assertNotContains(response, self.user.email)
+
+    def test_machine_detail_shows_company_and_verified_creator_without_email_fallback(self):
+        self.user.first_name = "Avery"
+        self.user.last_name = "Taylor"
+        self.user.save(update_fields=["first_name", "last_name"])
+        profile = self.user.userprofile
+        profile.company = "Example Manufacturing"
+        profile.is_verified = True
+        profile.save(update_fields=["company", "is_verified"])
+        machine = MachineProfile.objects.create(
+            user=self.user,
+            name="Verified technician press",
+            description="A machine owned by a verified technician.",
+        )
+        self.client.force_login(self.other_user)
+        detail_url = reverse(
+            "machine_profile_detail",
+            kwargs={"machine_id": machine.pk},
+        )
+
+        response = self.client.get(detail_url)
+
+        self.assertContains(response, "Created by Avery Taylor")
+        self.assertContains(response, "Company: Example Manufacturing")
+        self.assertContains(response, 'class="verified-badge"')
+        self.assertNotContains(response, self.user.email)
+
+        profile.company = self.user.email
+        profile.save(update_fields=["company"])
+        response = self.client.get(detail_url)
+
+        self.assertContains(response, "Company: Not provided")
         self.assertNotContains(response, self.user.email)
 
     def test_machine_profiles_page_requires_login(self):

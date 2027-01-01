@@ -299,7 +299,10 @@ def admin_machine_profiles(request):
     ).strip()
     selected_company = request.GET.get("company", "").strip()
     selected_sort = request.GET.get("sort", "newest").strip()
-    profiles = MachineProfile.objects.select_related("user").annotate(
+    profiles = MachineProfile.objects.select_related(
+        "user",
+        "user__userprofile",
+    ).annotate(
         sample_count=Count("audio_samples", distinct=True),
         model_count=Count("audio_models", distinct=True),
         analysis_count=Count("audio_analyses", distinct=True),
@@ -362,7 +365,7 @@ def admin_machine_profiles(request):
 @admin_required
 def admin_machine_profile_detail(request, machine_id):
     machine = get_object_or_404(
-        MachineProfile.objects.select_related("user"),
+        MachineProfile.objects.select_related("user", "user__userprofile"),
         pk=machine_id,
     )
     samples = machine.audio_samples.select_related("user").all()

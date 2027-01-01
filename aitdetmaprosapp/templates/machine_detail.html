@@ -36,6 +36,9 @@
                     <span class="verified-badge" title="Verified maintenance technician" aria-label="Verified maintenance technician">✓ Verified</span>
                 {% endif %}
             </p>
+            <p class="machine-technician-credit">
+                Company: {{ machine.user.userprofile.company_display|default:"Not provided" }}
+            </p>
             <section class="machine-profile-rating-summary" aria-live="polite">
                 <span class="machine-profile-rating-label">Community Rating</span>
                 <div class="machine-profile-rating-score">
