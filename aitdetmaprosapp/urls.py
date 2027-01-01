@@ -84,6 +84,11 @@ urlpatterns = [
         name="serve_profile_picture",
     ),
     path(
+        "media/machine_profiles/<path:image_name>",
+        views.serve_machine_profile_image,
+        name="serve_machine_profile_image",
+    ),
+    path(
         "profile/delete/",
         views.delete_account,
         name="delete_account",
@@ -92,7 +97,7 @@ urlpatterns = [
 ]
 
 
-# MEDIA FILES (PROFILE PICTURES)
+# MEDIA FILES IN DEVELOPMENT
 
 if settings.DEBUG:
     urlpatterns += static(

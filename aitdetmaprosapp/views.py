@@ -615,6 +615,21 @@ def serve_profile_picture(request, picture_name):
     )
 
 
+@login_required
+def serve_machine_profile_image(request, image_name):
+    machine = get_object_or_404(
+        MachineProfile,
+        image=f"machine_profiles/{image_name}",
+    )
+    content_type = mimetypes.guess_type(machine.image.name)[0]
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        return HttpResponseForbidden("Unsupported machine image format.")
+    return FileResponse(
+        machine.image.open("rb"),
+        content_type=content_type,
+    )
+
+
 # ==========================================
 # USER PROFILE
 # ==========================================

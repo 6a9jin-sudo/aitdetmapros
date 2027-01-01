@@ -1377,7 +1377,7 @@ class MachineProfileTests(TestCase):
         self.client.force_login(self.user)
 
         with tempfile.TemporaryDirectory() as media_root:
-            with override_settings(MEDIA_ROOT=media_root):
+            with override_settings(MEDIA_ROOT=media_root, DEBUG=False):
                 response = self.client.post(reverse("machine_profiles"), {
                     "name": "Image machine",
                     "description": "Machine with a reference image",
@@ -1388,6 +1388,12 @@ class MachineProfileTests(TestCase):
                 profile = MachineProfile.objects.get(name="Image machine")
                 self.assertTrue(profile.image.name.startswith("machine_profiles/"))
                 self.assertTrue(profile.image.storage.exists(profile.image.name))
+                image_response = self.client.get(profile.image.url)
+                self.assertEqual(image_response.status_code, 200)
+                self.assertEqual(image_response["Content-Type"], "image/png")
+                image_bytes = b"".join(image_response.streaming_content)
+                image_response.close()
+                self.assertTrue(image_bytes.startswith(b"\x89PNG"))
 
 
 class MachineAudioWorkflowTests(TestCase):
