@@ -119,6 +119,8 @@ INSTALLED_APPS = [
     'allauth',
     'allauth.account',
     'allauth.socialaccount',
+    'cloudinary_storage',
+    'cloudinary',
 
     # Social providers
     'allauth.socialaccount.providers.google',
@@ -296,6 +298,19 @@ STORAGES = {
 MEDIA_URL = '/media/'
 
 MEDIA_ROOT = BASE_DIR / 'media'
+
+CLOUDINARY_STORAGE = {
+    "CLOUD_NAME": os.environ.get("CLOUDINARY_CLOUD_NAME", "").strip(),
+    "API_KEY": os.environ.get("CLOUDINARY_API_KEY", "").strip(),
+    "API_SECRET": os.environ.get("CLOUDINARY_API_SECRET", "").strip(),
+}
+CLOUDINARY_CREDENTIALS = tuple(CLOUDINARY_STORAGE.values())
+if any(CLOUDINARY_CREDENTIALS) and not all(CLOUDINARY_CREDENTIALS):
+    raise ImproperlyConfigured(
+        "Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and "
+        "CLOUDINARY_API_SECRET together."
+    )
+CLOUDINARY_IMAGES_ENABLED = all(CLOUDINARY_CREDENTIALS)
 
 
 # ==========================================

@@ -220,8 +220,15 @@ The model's scores are estimates, not calibrated probabilities, a safety
 certification, or a replacement for inspection by a qualified technician.
 
 
-9. RENDER ADMIN BOOTSTRAP
+9. RENDER IMAGE STORAGE AND ADMIN BOOTSTRAP
 -------------------------
+
+For durable profile pictures and machine images, create a Cloudinary account
+and set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET
+as private Render environment variables. Image uploads use Cloudinary when all
+three are configured; otherwise local development uses MEDIA_ROOT. Existing
+local uploads are not copied automatically, so re-upload them after enabling
+Cloudinary. Audio and model files still use local storage.
 
 The local SQLite database and its superusers are not published with the source
 code. To create an administrator on Render, set DJANGO_BOOTSTRAP_ADMIN_EMAIL

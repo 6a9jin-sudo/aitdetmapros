@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
+from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -37,6 +38,7 @@ from .models import (
     UserProfile,
 )
 from .report_generation import build_machine_analysis_pdf
+from .storage import image_upload_storage
 
 
 class AdminUserFormTests(TestCase):
@@ -434,6 +436,19 @@ class EnvironmentBooleanTests(SimpleTestCase):
 
         with patch.dict("os.environ", {"TEST_BOOLEAN": "off"}):
             self.assertFalse(env_bool("TEST_BOOLEAN"))
+
+
+class ImageStorageConfigurationTests(SimpleTestCase):
+
+    def test_local_storage_is_used_without_cloudinary(self):
+        with override_settings(CLOUDINARY_IMAGES_ENABLED=False):
+            self.assertIsInstance(image_upload_storage(), FileSystemStorage)
+
+    def test_cloudinary_storage_is_used_when_configured(self):
+        from cloudinary_storage.storage import MediaCloudinaryStorage
+
+        with override_settings(CLOUDINARY_IMAGES_ENABLED=True):
+            self.assertIsInstance(image_upload_storage(), MediaCloudinaryStorage)
 
 
 class SocialSignupFormTests(TestCase):

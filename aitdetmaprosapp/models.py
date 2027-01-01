@@ -2,6 +2,8 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 
+from .storage import image_upload_storage
+
 
 phone_validator = RegexValidator(
     regex=r'^\+?[\d\s()-]{7,20}$',
@@ -40,6 +42,7 @@ class UserProfile(models.Model):
 
     profile_picture = models.ImageField(
         upload_to='profile_pictures/',
+        storage=image_upload_storage,
         blank=True,
         null=True
     )
@@ -58,6 +61,7 @@ class MachineProfile(models.Model):
     description = models.TextField()
     image = models.ImageField(
         upload_to="machine_profiles/",
+        storage=image_upload_storage,
         blank=True,
     )
     audio_revision = models.PositiveIntegerField(default=0)
