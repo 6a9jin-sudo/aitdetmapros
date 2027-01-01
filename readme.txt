@@ -230,11 +230,11 @@ three are configured; otherwise local development uses MEDIA_ROOT. Machine
 reference/test audio uses Cloudinary's video storage and trained `.keras`
 models use raw storage. Existing local uploads are not copied automatically,
 so re-upload them after enabling Cloudinary. Training runs as a background
-task with database-backed status and real sample/epoch progress; the browser
-polls that status while training continues. Keep Render's web service at one
-Gunicorn worker and limit TensorFlow threads on free instances. On a persistent
-database, jobs left active by an instance restart are reported as failed after
-ten minutes so they can be retried.
+task with database-backed status and real sample, batch, and epoch progress;
+the browser polls that status while training continues. Keep Render's web
+service at one Gunicorn worker and limit TensorFlow threads on free instances.
+On a persistent database, jobs left active by an instance restart are reported
+as failed after ten minutes so they can be retried.
 
 Render's local filesystem and default SQLite database are ephemeral and can
 be cleared when the instance restarts. For persistent user, machine, sample,

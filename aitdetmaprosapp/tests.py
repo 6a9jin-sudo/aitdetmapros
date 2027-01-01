@@ -2477,14 +2477,16 @@ class MachineAudioWorkflowTests(TestCase):
                 self.assertTrue(np.isfinite(features).all())
 
                 progress_updates = []
-                with patch("aitdetmaprosapp.audio_analysis.TRAINING_EPOCHS", 1):
-                    trained_model = train_machine_model(
-                        self.machine,
-                        progress_callback=progress_updates.append,
-                    )
-
+                trained_model = train_machine_model(
+                    self.machine,
+                    progress_callback=progress_updates.append,
+                )
                 self.assertTrue(any(
-                    "epoch 1 of 1" in update["message"]
+                    "batch 1 of 2" in update["message"]
+                    for update in progress_updates
+                ))
+                self.assertTrue(any(
+                    "completed epoch" in update["message"]
                     for update in progress_updates
                 ))
                 self.assertEqual(trained_model.normal_sample_count, 5)
@@ -2583,16 +2585,35 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
         continue_training = threading.Event()
 
         class FakeLambdaCallback:
-            def __init__(self, on_epoch_end):
+            def __init__(
+                self,
+                on_train_begin=None,
+                on_epoch_begin=None,
+                on_train_batch_end=None,
+                on_epoch_end=None,
+            ):
+                self.on_train_begin = on_train_begin
+                self.on_epoch_begin = on_epoch_begin
+                self.on_train_batch_end = on_train_batch_end
                 self.on_epoch_end = on_epoch_end
 
         class FakeClassifier:
             def fit(self, *args, callbacks=(), **kwargs):
                 for callback in callbacks:
-                    callback.on_epoch_end(0, {})
+                    if callback.on_train_begin:
+                        callback.on_train_begin({})
+                    if callback.on_epoch_begin:
+                        callback.on_epoch_begin(0, {})
+                    if callback.on_train_batch_end:
+                        callback.on_train_batch_end(0, {})
                 training_started.set()
                 if not continue_training.wait(timeout=5):
                     raise TimeoutError("Test training was not released.")
+                for callback in callbacks:
+                    if callback.on_train_batch_end:
+                        callback.on_train_batch_end(1, {})
+                    if callback.on_epoch_end:
+                        callback.on_epoch_end(0, {})
 
             def save(self, path):
                 with open(path, "wb") as model_file:
@@ -2640,7 +2661,8 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                         running_status["status"],
                         MachineAudioTrainingJob.Status.RUNNING,
                     )
-                    self.assertGreater(running_status["progress"], 0)
+                    self.assertGreater(running_status["progress"], 30)
+                    self.assertIn("batch 1 of 2", running_status["message"])
 
                     continue_training.set()
                     completed_status = self._wait_for_job(status_url)

@@ -13,7 +13,7 @@ MEL_BANDS = 64
 FRAME_COUNT = 256
 MAX_CLIP_SECONDS = 6
 MIN_SAMPLES_PER_CLASS = 5
-TRAINING_EPOCHS = 20
+TRAINING_EPOCHS = 10
 
 
 class AudioProcessingError(ValueError):
@@ -170,20 +170,54 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
     report_progress(30, "Building the CNN classifier…")
     classifier = _create_classifier()
     callbacks = []
+    batch_size = min(8, len(labels))
     if progress_callback is not None:
         import tensorflow as tf
 
+        steps_per_epoch = (len(labels) + batch_size - 1) // batch_size
+        total_batches = TRAINING_EPOCHS * steps_per_epoch
+        current_epoch = {"index": 0}
+
+        def report_epoch_start(epoch, logs):
+            current_epoch["index"] = epoch
+            report_progress(
+                32 + int(58 * epoch * steps_per_epoch / total_batches),
+                f"Training CNN — starting epoch {epoch + 1} of "
+                f"{TRAINING_EPOCHS}…",
+            )
+
+        def report_batch_end(batch, logs):
+            completed_batches = (
+                current_epoch["index"] * steps_per_epoch
+                + min(batch + 1, steps_per_epoch)
+            )
+            report_progress(
+                32 + int(58 * completed_batches / total_batches),
+                f"Training CNN — epoch {current_epoch['index'] + 1} of "
+                f"{TRAINING_EPOCHS}, batch "
+                f"{min(batch + 1, steps_per_epoch)} of {steps_per_epoch}…",
+            )
+
         callbacks.append(tf.keras.callbacks.LambdaCallback(
+            on_train_begin=lambda logs: report_progress(
+                31,
+                "CNN ready. Starting model training…",
+            ),
+            on_epoch_begin=report_epoch_start,
+            on_train_batch_end=report_batch_end,
             on_epoch_end=lambda epoch, logs: report_progress(
-                30 + int(60 * (epoch + 1) / TRAINING_EPOCHS),
-                f"Training CNN — epoch {epoch + 1} of {TRAINING_EPOCHS}…",
+                32 + int(
+                    58 * (epoch + 1) * steps_per_epoch / total_batches
+                ),
+                f"Training CNN — completed epoch {epoch + 1} of "
+                f"{TRAINING_EPOCHS}…",
             ),
         ))
     classifier.fit(
         features,
         labels,
         epochs=TRAINING_EPOCHS,
-        batch_size=min(8, len(labels)),
+        batch_size=batch_size,
         shuffle=True,
         verbose=0,
         callbacks=callbacks,
