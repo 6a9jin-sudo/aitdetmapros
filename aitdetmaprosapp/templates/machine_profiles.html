@@ -117,7 +117,7 @@
                                             {% endif %}
                                         </strong>
                                         <span>Company</span>
-                                        <strong>{{ machine.user.userprofile.company|default:"Not provided" }}</strong>
+                                        <strong>{{ machine.user.userprofile.company_display|default:"Not provided" }}</strong>
                                     </div>
                                     <a class="secondary-button machine-card-link"
                                        href="{% url 'machine_profile_detail' machine_id=machine.pk %}">

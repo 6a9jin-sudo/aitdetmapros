@@ -86,6 +86,14 @@ class AdminUserFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("phone", form.errors)
 
+    def test_rejects_email_used_as_company_name(self):
+        form = AdminUserForm(
+            data=self.valid_data(company="avery@example.com")
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("company", form.errors)
+
     def test_rejects_password_that_fails_project_policy(self):
         form = AdminUserForm(
             data=self.valid_data(password="password")
@@ -438,6 +446,21 @@ class RegistrationFormTests(TestCase):
 
         self.assertFalse(form.is_valid())
         self.assertIn("email", form.errors)
+
+    def test_rejects_email_as_company_name(self):
+        form = RegistrationForm(data={
+            "first_name": "Avery",
+            "last_name": "Taylor",
+            "email": "avery@example.com",
+            "phone": "+14155552671",
+            "company": "company@example.com",
+            "role": "Machine Operator",
+            "password": "Str0ng!UserPass-482",
+            "confirm_password": "Str0ng!UserPass-482",
+        })
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("company", form.errors)
 
     def test_rejects_password_similar_to_registered_name(self):
         form = RegistrationForm(data={
@@ -810,6 +833,39 @@ class AccountDeletionTests(TestCase):
 
 
 class ProfileUpdateFormTests(TestCase):
+
+    def test_email_company_is_hidden_and_must_be_replaced(self):
+        user = User.objects.create_user(
+            username="company-owner@example.com",
+            email="company-owner@example.com",
+            password="NotTheSamePass-481!",
+            first_name="Avery",
+            last_name="Taylor",
+        )
+        profile = UserProfile.objects.create(
+            user=user,
+            phone="+14155552671",
+            company=user.email,
+            role="Maintenance Technician",
+        )
+
+        form = ProfileUpdateForm(user=user, profile=profile)
+        self.assertEqual(form["company"].value(), "")
+
+        form = ProfileUpdateForm(
+            data={
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "email": user.email,
+                "phone": profile.phone,
+                "company": user.email,
+                "role": profile.role,
+            },
+            user=user,
+            profile=profile,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("company", form.errors)
 
     def test_profile_update_rejects_invalid_name_with_field_error(self):
         user = User.objects.create_user(
@@ -1185,6 +1241,23 @@ class AdminMachineManagementTests(TestCase):
         self.assertNotContains(response, "Other company machine")
         self.assertEqual(response.context["selected_sort"], "name")
 
+    def test_admin_company_filter_omits_email_values(self):
+        profile = self.owner.userprofile
+        profile.company = self.owner.email
+        profile.save(update_fields=["company"])
+        MachineProfile.objects.create(
+            user=self.owner,
+            name="Email company profile",
+            description="Company was incorrectly set to an email address.",
+        )
+        self.client.force_login(self.admin)
+
+        response = self.client.get(reverse("admin_machine_profiles"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(self.owner.email, response.context["companies"])
+        self.assertContains(response, "Not provided")
+
     def test_bulk_machine_profile_delete_keeps_technician_account(self):
         machine = MachineProfile.objects.create(
             user=self.owner,
@@ -1546,6 +1619,27 @@ class MachineProfileTests(TestCase):
         self.assertLess(ordered_ids.index(top_profile.pk), ordered_ids.index(lower_profile.pk))
         self.assertContains(response, "Example Company")
         self.assertContains(response, "5.0")
+
+    def test_machine_library_does_not_display_email_as_company(self):
+        self.user.first_name = "Avery"
+        self.user.last_name = "Taylor"
+        self.user.save(update_fields=["first_name", "last_name"])
+        profile = self.user.userprofile
+        profile.company = self.user.email
+        profile.save(update_fields=["company"])
+        machine = MachineProfile.objects.create(
+            user=self.user,
+            name="Email company press",
+            description="Its company field contains an email by mistake.",
+        )
+        self.client.force_login(self.other_user)
+
+        response = self.client.get(reverse("machine_profiles"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, machine.name)
+        self.assertContains(response, "Not provided")
+        self.assertNotContains(response, self.user.email)
 
     def test_machine_profiles_page_requires_login(self):
         response = self.client.get(reverse("machine_profiles"))

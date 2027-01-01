@@ -337,13 +337,14 @@ def admin_machine_profiles(request):
             role="Maintenance Technician",
             user__is_superuser=False,
         ).select_related("user").order_by("user__last_name", "user__first_name"),
-        "companies": UserProfile.objects.filter(
-            role="Maintenance Technician",
-            user__is_superuser=False,
-        ).exclude(company="").order_by("company").values_list(
-            "company",
-            flat=True,
-        ).distinct(),
+        "companies": sorted({
+            profile.company_display
+            for profile in UserProfile.objects.filter(
+                role="Maintenance Technician",
+                user__is_superuser=False,
+            ).select_related("user")
+            if profile.company_display
+        }, key=str.casefold),
         "selected_technician": selected_technician,
         "selected_company": selected_company,
         "selected_sort": selected_sort,

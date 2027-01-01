@@ -119,7 +119,7 @@
                                         <small class="machine-row-description">{{ machine.description|truncatechars:100 }}</small>
                                     </td>
                                     <td>{{ machine.user.get_full_name|default:machine.user.username }}<small class="machine-row-description">{{ machine.user.email }}</small></td>
-                                    <td>{{ machine.user.userprofile.company|default:"Not provided" }}</td>
+                                    <td>{{ machine.user.userprofile.company_display|default:"Not provided" }}</td>
                                     <td>{{ machine.sample_count }}</td>
                                     <td>{{ machine.model_count }}</td>
                                     <td>{{ machine.analysis_count }}</td>

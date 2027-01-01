@@ -11,7 +11,13 @@ from django.db.models import Q
 
 from allauth.socialaccount.forms import SignupForm
 
-from .models import MachineAudioSample, MachineProfile, MachineProfileRating, UserProfile
+from .models import (
+    MachineAudioSample,
+    MachineProfile,
+    MachineProfileRating,
+    UserProfile,
+    is_email_address,
+)
 
 
 PERSON_NAME_HELP_TEXT = "Use letters, spaces, apostrophes, or hyphens."
@@ -48,6 +54,15 @@ def validate_person_name(value, name_part):
         raise ValidationError(error_message)
 
     return value
+
+
+def validate_company_name(value):
+    company = value.strip()
+    if not company:
+        raise ValidationError("Company name is required.")
+    if is_email_address(company):
+        raise ValidationError("Enter a company name, not an email address.")
+    return company
 
 
 # ==========================================
@@ -194,13 +209,7 @@ class RegistrationForm(forms.Form):
         )
 
     def clean_company(self):
-
-        company = self.cleaned_data["company"].strip()
-
-        if not company:
-            raise ValidationError("Company name is required.")
-
-        return company
+        return validate_company_name(self.cleaned_data["company"])
 
     def clean(self):
 
@@ -346,10 +355,7 @@ class SocialSignupForm(SignupForm):
         return validate_international_phone(self.cleaned_data["phone"])
 
     def clean_company(self):
-        company = self.cleaned_data["company"].strip()
-        if not company:
-            raise ValidationError("Company name is required.")
-        return company
+        return validate_company_name(self.cleaned_data["company"])
 
     def clean(self):
         cleaned_data = super().clean()
@@ -477,7 +483,7 @@ class ProfileUpdateForm(forms.Form):
 
             self.fields["phone"].initial = profile.phone
 
-            self.fields["company"].initial = profile.company
+            self.fields["company"].initial = profile.company_display
 
             self.fields["role"].initial = profile.role
             self.fields["role"].disabled = True
@@ -525,14 +531,7 @@ class ProfileUpdateForm(forms.Form):
         )
 
     def clean_company(self):
-
-        company = self.cleaned_data["company"].strip()
-
-        if not company:
-
-            raise ValidationError("Company name is required.")
-
-        return company
+        return validate_company_name(self.cleaned_data["company"])
 
     def clean_profile_picture(self):
 

@@ -1,6 +1,12 @@
 from django.db import models
 from django.contrib.auth.models import User
-from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.core.exceptions import ValidationError
+from django.core.validators import (
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+    validate_email,
+)
 
 from .storage import (
     audio_upload_storage,
@@ -13,6 +19,14 @@ phone_validator = RegexValidator(
     regex=r'^\+?[\d\s()-]{7,20}$',
     message='Enter a valid phone number.'
 )
+
+
+def is_email_address(value):
+    try:
+        validate_email(value.strip())
+    except ValidationError:
+        return False
+    return True
 
 
 class UserProfile(models.Model):
@@ -53,6 +67,11 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.role}"
+
+    @property
+    def company_display(self):
+        company = self.company.strip()
+        return "" if is_email_address(company) else company
 
 
 class MachineProfile(models.Model):

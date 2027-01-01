@@ -5,6 +5,7 @@ from django.db.models import Q
 
 from .forms import (
     PERSON_NAME_HELP_TEXT,
+    validate_company_name,
     validate_international_phone,
     validate_person_name,
 )
@@ -88,7 +89,7 @@ class AdminUserForm(forms.Form):
             self.fields["last_name"].initial = instance.last_name
             self.fields["email"].initial = instance.email
             self.fields["phone"].initial = profile.phone
-            self.fields["company"].initial = profile.company
+            self.fields["company"].initial = profile.company_display
             self.fields["role"].initial = profile.role
             self.fields["is_active"].initial = instance.is_active
 
@@ -134,6 +135,9 @@ class AdminUserForm(forms.Form):
         return validate_international_phone(
             self.cleaned_data["phone"]
         )
+
+    def clean_company(self):
+        return validate_company_name(self.cleaned_data["company"])
 
     def clean_password(self):
 

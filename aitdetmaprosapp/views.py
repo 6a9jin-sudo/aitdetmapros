@@ -580,7 +580,7 @@ def machine_analysis_report(request, analysis_id):
             or analysis.machine.user.username
         ),
         "company_name": (
-            technician_profile.company
+            technician_profile.company_display or "Not provided"
             if technician_profile
             else "Not provided"
         ),
@@ -612,7 +612,11 @@ def download_machine_analysis_report(request, analysis_id):
         analysis.machine.user.get_full_name()
         or analysis.machine.user.username
     )
-    company_name = technician_profile.company if technician_profile else "Not provided"
+    company_name = (
+        technician_profile.company_display or "Not provided"
+        if technician_profile
+        else "Not provided"
+    )
     tester_profile = UserProfile.objects.filter(user=analysis.user).first()
     tester_details = {
         "Name": analysis.user.get_full_name() or "Not provided",
@@ -622,7 +626,11 @@ def download_machine_analysis_report(request, analysis_id):
             if tester_profile
             else "Not provided"
         ),
-        "Company": tester_profile.company if tester_profile else "Not provided",
+        "Company": (
+            tester_profile.company_display or "Not provided"
+            if tester_profile
+            else "Not provided"
+        ),
         "Phone": tester_profile.phone if tester_profile else "Not provided",
     }
     report_file = build_machine_analysis_pdf(
