@@ -79,6 +79,11 @@ urlpatterns = [
         name="profile"
     ),
     path(
+        "media/profile_pictures/<path:picture_name>",
+        views.serve_profile_picture,
+        name="serve_profile_picture",
+    ),
+    path(
         "profile/delete/",
         views.delete_account,
         name="delete_account",

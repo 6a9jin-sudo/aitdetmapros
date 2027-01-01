@@ -599,6 +599,22 @@ def user_logout(request):
     return redirect("index")
 
 
+@login_required
+def serve_profile_picture(request, picture_name):
+    profile = get_object_or_404(
+        UserProfile,
+        user=request.user,
+        profile_picture=f"profile_pictures/{picture_name}",
+    )
+    content_type = mimetypes.guess_type(profile.profile_picture.name)[0]
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        return HttpResponseForbidden("Unsupported profile picture format.")
+    return FileResponse(
+        profile.profile_picture.open("rb"),
+        content_type=content_type,
+    )
+
+
 # ==========================================
 # USER PROFILE
 # ==========================================

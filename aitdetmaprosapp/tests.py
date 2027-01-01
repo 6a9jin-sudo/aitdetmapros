@@ -618,6 +618,63 @@ class AccountDeletionTests(TestCase):
 
 class ProfileUpdateFormTests(TestCase):
 
+    def test_profile_picture_is_served_in_production_for_its_owner_only(self):
+        user = User.objects.create_user(
+            username="picture-owner@example.com",
+            email="picture-owner@example.com",
+            password="NotTheSamePass-481!",
+        )
+        profile = UserProfile.objects.create(
+            user=user,
+            phone="+14155552671",
+            company="Example Company",
+            role="Machine Operator",
+        )
+        other_user = User.objects.create_user(
+            username="other-picture-user@example.com",
+            email="other-picture-user@example.com",
+            password="NotTheSamePass-482!",
+        )
+        image_buffer = BytesIO()
+        Image.new("RGB", (2, 2), color="red").save(
+            image_buffer,
+            format="PNG",
+        )
+        image = SimpleUploadedFile(
+            "profile.png",
+            image_buffer.getvalue(),
+            content_type="image/png",
+        )
+
+        self.client.force_login(user)
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root, DEBUG=False):
+                response = self.client.post(reverse("profile"), {
+                    "form_type": "profile",
+                    "first_name": "Avery",
+                    "last_name": "Taylor",
+                    "email": user.email,
+                    "phone": "+14155552671",
+                    "company": "Example Company",
+                    "role": "Machine Operator",
+                    "profile_picture": image,
+                })
+
+                self.assertRedirects(response, reverse("profile"))
+                profile.refresh_from_db()
+                picture_response = self.client.get(
+                    profile.profile_picture.url,
+                )
+                self.assertEqual(picture_response.status_code, 200)
+                self.assertEqual(picture_response["Content-Type"], "image/png")
+                picture_bytes = b"".join(picture_response.streaming_content)
+                picture_response.close()
+                self.assertTrue(picture_bytes.startswith(b"\x89PNG"))
+
+                self.client.force_login(other_user)
+                denied_response = self.client.get(profile.profile_picture.url)
+                self.assertEqual(denied_response.status_code, 404)
+
     def test_users_cannot_change_their_own_machine_role(self):
         user = User.objects.create_user(
             username="operator@example.com",
