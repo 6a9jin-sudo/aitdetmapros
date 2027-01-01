@@ -233,8 +233,11 @@ so re-upload them after enabling Cloudinary. Training runs as a background
 task with database-backed status and real sample, batch, and epoch progress;
 the browser polls that status while training continues. Keep Render's web
 service at one Gunicorn worker and limit TensorFlow threads on free instances.
-On a persistent database, jobs left active by an instance restart are reported
-as failed after ten minutes so they can be retried.
+Audio preprocessing, CNN training, and prediction run in separate short-lived
+processes so TensorFlow and librosa do not remain resident together in Gunicorn.
+The root `.python-version` file pins Render to Python 3.12, which has
+TensorFlow 2.20 wheels. On a persistent database, jobs left active by an
+instance restart are reported as failed after ten minutes so they can be retried.
 
 Render's local filesystem and default SQLite database are ephemeral and can
 be cleared when the instance restarts. For persistent user, machine, sample,
@@ -278,6 +281,64 @@ install requirements.txt on each computer. Package installation requires
 internet access. The project is intended to use the same Python version across
 computers, and audio/TensorFlow packages can behave differently across
 operating systems.
+
+
+11. ORACLE CLOUD ALWAYS FREE DEPLOYMENT
+---------------------------------------
+
+The repository includes an ARM64 Docker deployment for an Oracle Cloud
+Ampere A1 VM. Oracle Always Free currently allows up to 2 OCPUs, 12 GB RAM,
+and 200 GB total block-volume storage (including the boot disk) in the
+account's home region. Availability is capacity-limited, and Oracle can
+reclaim instances that remain below its CPU, network, and memory utilization
+thresholds for seven days. Signup requires payment-card identity verification;
+keep the VM and storage within the Always Free limits.
+
+Create an Always Free-eligible Ubuntu ARM64 A1 instance with 2 OCPUs and
+12 GB RAM. Use `deploy/oci-cloud-init.yaml` as its cloud-init user data to
+install Docker Compose. In the VCN security list or network security group,
+allow inbound TCP 80 and 443 from the internet and restrict SSH (TCP 22) to
+your own IP address.
+
+Point a domain you control, or a free DuckDNS hostname, at the VM's public IP.
+Caddy obtains and renews HTTPS certificates automatically; ports 80 and 443
+must be reachable for certificate issuance. Set `SITE_HOST` and
+`DJANGO_ALLOWED_HOSTS` to that hostname.
+
+After the OCI deployment files are present in the repository, connect to the
+VM and clone the repository into `/opt/aitdetmapros`:
+
+    git clone https://github.com/6a9jin-sudo/aitdetmapros.git /opt/aitdetmapros
+    cd /opt/aitdetmapros
+
+Create the private environment file:
+
+    cp .env.oci.example .env.oci
+    chmod 600 .env.oci
+    nano .env.oci
+
+Set `DATABASE_URL` to a persistent PostgreSQL URL reachable from the VM,
+`DJANGO_SECRET_KEY` to a newly generated secret, and the host variables above.
+To keep existing Cloudinary-hosted uploads and trained models accessible, enter
+the existing Cloudinary credentials directly in `.env.oci`. Without them, only
+files present in the local media volume are available. Keep `.env.oci` private
+and never commit it. Do not use SQLite for a production deployment. If the
+current database provider restricts connections by IP, allow the VM's public IP
+or use that provider's external connection URL.
+
+Build and start the site with:
+
+    sudo docker compose --env-file .env.oci -f compose.oci.yaml up -d --build
+    sudo docker compose --env-file .env.oci -f compose.oci.yaml logs -f web caddy
+
+The web container runs migrations and the optional administrator bootstrap
+before starting Gunicorn. The database must be configured before the first
+start; reusing the existing PostgreSQL URL preserves the current accounts and
+machine data. Docker volumes preserve locally stored media and Caddy's TLS
+certificates across container restarts.
+
+The machine-audio form currently limits each recording to 25 MB. More VM RAM
+or disk does not raise that application-level upload limit.
 
 Migrations create the database schema, but they do not copy existing users,
 machine profiles, analyses, or trained models. To continue with the same local
