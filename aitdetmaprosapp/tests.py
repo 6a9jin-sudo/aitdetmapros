@@ -11,7 +11,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.test import (
     SimpleTestCase,
     TestCase,
@@ -46,7 +46,19 @@ from .models import (
     UserProfile,
 )
 from .report_generation import build_machine_analysis_pdf
-from .storage import image_upload_storage
+from .storage import (
+    audio_upload_storage,
+    image_upload_storage,
+    trained_model_upload_storage,
+)
+
+
+class StorageWithoutPath(FileSystemStorage):
+    def _open(self, name, mode="rb"):
+        return FileSystemStorage(location=self.location)._open(name, mode)
+
+    def path(self, name):
+        raise NotImplementedError("Remote storage has no local path.")
 
 
 class AdminUserFormTests(TestCase):
@@ -505,6 +517,27 @@ class ImageStorageConfigurationTests(SimpleTestCase):
 
         with override_settings(CLOUDINARY_IMAGES_ENABLED=True):
             self.assertIsInstance(image_upload_storage(), MediaCloudinaryStorage)
+
+    def test_audio_and_model_files_use_local_storage_without_cloudinary(self):
+        with override_settings(CLOUDINARY_IMAGES_ENABLED=False):
+            self.assertIsInstance(audio_upload_storage(), FileSystemStorage)
+            self.assertIsInstance(trained_model_upload_storage(), FileSystemStorage)
+
+    def test_audio_and_model_files_use_cloudinary_resource_types(self):
+        from cloudinary_storage.storage import (
+            RawMediaCloudinaryStorage,
+            VideoMediaCloudinaryStorage,
+        )
+
+        with override_settings(CLOUDINARY_IMAGES_ENABLED=True):
+            self.assertIsInstance(
+                audio_upload_storage(),
+                VideoMediaCloudinaryStorage,
+            )
+            self.assertIsInstance(
+                trained_model_upload_storage(),
+                RawMediaCloudinaryStorage,
+            )
 
 
 class SocialSignupFormTests(TestCase):
@@ -2560,6 +2593,11 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                 self.assertContains(training_page, "data-training-form")
                 self.assertContains(training_page, "data-loading-kicker")
                 with (
+                    patch.object(
+                        MachineAudioSample._meta.get_field("audio"),
+                        "storage",
+                        StorageWithoutPath(location=media_root),
+                    ),
                     patch(
                         "aitdetmaprosapp.audio_analysis.extract_log_mel",
                         return_value=np.zeros((64, 256, 1), dtype=np.float32),
@@ -2638,6 +2676,25 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
                     trained_model.pk,
                 )
 
+    def test_training_worker_waits_until_job_transaction_commits(self):
+        worker_started = threading.Event()
+
+        with patch(
+            "aitdetmaprosapp.views._run_machine_audio_training",
+            side_effect=lambda job_id: worker_started.set(),
+        ):
+            with transaction.atomic():
+                response = self.client.post(
+                    self.machine_url,
+                    {"action": "train"},
+                    HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                    HTTP_ACCEPT="application/json",
+                )
+                self.assertEqual(response.status_code, 202)
+                self.assertFalse(worker_started.is_set())
+
+            self.assertTrue(worker_started.wait(timeout=2))
+
     def test_ajax_training_exposes_invalid_reference_audio_error(self):
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
@@ -2679,3 +2736,15 @@ class MachineAudioTrainingJobTests(TransactionTestCase):
         ))
 
         self.assertEqual(response.status_code, 403)
+
+    def test_missing_training_job_returns_actionable_not_found_response(self):
+        response = self.client.get(reverse(
+            "machine_audio_training_status",
+            kwargs={
+                "machine_id": self.machine.pk,
+                "job_id": 999999,
+            },
+        ))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("persistent database", response.json()["message"])

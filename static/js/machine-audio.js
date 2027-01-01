@@ -406,7 +406,7 @@
         previousFocus = null;
     }
 
-    async function readJsonResponse(response) {
+    async function readJsonResponse(response, operation) {
         if (response.redirected) {
             throw new Error("Your sign-in session expired. Sign in again, then retry training.");
         }
@@ -418,7 +418,10 @@
             throw new Error(`Training couldn't continue (HTTP ${response.status}). Please retry.`);
         }
         if (!response.ok) {
-            throw new Error(data.message || `Training couldn't continue (HTTP ${response.status}).`);
+            throw new Error(
+                data.message
+                || `${operation} couldn't continue (HTTP ${response.status}).`,
+            );
         }
         return data;
     }
@@ -446,7 +449,7 @@
                 body: new FormData(form),
                 credentials: "same-origin",
             });
-            const job = await readJsonResponse(startResponse);
+            const job = await readJsonResponse(startResponse, "Training request");
             if (!job.status_url) {
                 throw new Error("The server did not return a training status URL. Please retry.");
             }
@@ -464,7 +467,7 @@
                     continue;
                 }
 
-                const jobStatus = await readJsonResponse(statusResponse);
+                const jobStatus = await readJsonResponse(statusResponse, "Training status");
                 updateProgress(jobStatus.progress);
                 status.textContent = jobStatus.message || "The model is learning your recordings…";
 

@@ -137,11 +137,25 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
     training_samples = normal_samples + abnormal_samples
     for index, sample in enumerate(training_samples, start=1):
         try:
-            feature_rows.append(extract_log_mel(sample.audio.path))
-        except AudioProcessingError as error:
+            with tempfile.TemporaryDirectory() as temporary_directory:
+                audio_path = (
+                    Path(temporary_directory)
+                    / f"reference{Path(sample.audio.name).suffix}"
+                )
+                with sample.audio.open("rb") as source, audio_path.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+                feature_rows.append(extract_log_mel(audio_path))
+        except (AudioProcessingError, OSError) as error:
             filename = Path(sample.audio.name).name
+            if isinstance(error, AudioProcessingError):
+                reason = str(error)
+            else:
+                reason = (
+                    "the stored file could not be found. Remove this recording "
+                    "and upload it again."
+                )
             raise AudioProcessingError(
-                f"Reference recording '{filename}' could not be processed: {error}"
+                f"Reference recording '{filename}' could not be processed: {reason}"
             ) from error
         report_progress(
             5 + int(20 * index / len(training_samples)),

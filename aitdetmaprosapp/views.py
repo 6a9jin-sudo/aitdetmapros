@@ -150,11 +150,12 @@ def _training_job_status_url(machine_id, job_id):
 
 def _start_machine_audio_training(machine, user):
     try:
-        job = MachineAudioTrainingJob.objects.create(
-            machine=machine,
-            user=user,
-            stage="Preparing labeled recordings…",
-        )
+        with transaction.atomic():
+            job = MachineAudioTrainingJob.objects.create(
+                machine=machine,
+                user=user,
+                stage="Preparing labeled recordings…",
+            )
     except IntegrityError:
         active_job = MachineAudioTrainingJob.objects.filter(
             machine=machine,
@@ -167,25 +168,33 @@ def _start_machine_audio_training(machine, user):
             raise
         job = active_job
     else:
-        worker = threading.Thread(
-            target=_run_machine_audio_training,
-            args=(job.pk,),
-            daemon=True,
-        )
-        try:
-            worker.start()
-        except RuntimeError:
-            logger.exception("Could not start machine audio training job %s.", job.pk)
-            _update_training_job(
-                job.pk,
-                status=MachineAudioTrainingJob.Status.FAILED,
-                stage="Training could not start",
-                error_message="The server is busy. Please retry training.",
+        start_error = []
+
+        def start_worker():
+            worker = threading.Thread(
+                target=_run_machine_audio_training,
+                args=(job.pk,),
+                daemon=True,
             )
-            return JsonResponse(
-                {"message": "The server is busy. Please retry training."},
-                status=503,
-            )
+            try:
+                worker.start()
+            except RuntimeError:
+                logger.exception(
+                    "Could not start machine audio training job %s.",
+                    job.pk,
+                )
+                error_message = "The server is busy. Please retry training."
+                start_error.append(error_message)
+                _update_training_job(
+                    job.pk,
+                    status=MachineAudioTrainingJob.Status.FAILED,
+                    stage="Training could not start",
+                    error_message=error_message,
+                )
+
+        transaction.on_commit(start_worker)
+        if start_error:
+            return JsonResponse({"message": start_error[0]}, status=503)
 
     response = JsonResponse({
         "status_url": _training_job_status_url(machine.pk, job.pk),
@@ -480,6 +489,70 @@ def machine_profile_detail(request, machine_id):
 
 
 @login_required
+@require_GET
+def machine_audio_training_status(request, machine_id, job_id):
+    machine = get_object_or_404(MachineProfile, pk=machine_id)
+    if machine.user_id != request.user.pk:
+        return HttpResponseForbidden(
+            "Only the maintenance technician who created this profile can view its training status."
+        )
+    job = MachineAudioTrainingJob.objects.filter(
+        pk=job_id,
+        machine=machine,
+        user=request.user,
+    ).first()
+    if job is None:
+        logger.warning(
+            "Machine audio training job not found: job_id=%s machine_id=%s user_id=%s",
+            job_id,
+            machine.pk,
+            request.user.pk,
+        )
+        return JsonResponse(
+            {
+                "message": (
+                    "This training job is no longer available. Reload the "
+                    "machine page and retry. If this keeps happening, make "
+                    "sure Render uses a persistent database."
+                ),
+            },
+            status=404,
+        )
+    if (
+        job.status in {
+            MachineAudioTrainingJob.Status.QUEUED,
+            MachineAudioTrainingJob.Status.RUNNING,
+        }
+        and job.updated_at < timezone.now() - timedelta(minutes=10)
+    ):
+        _update_training_job(
+            job.pk,
+            status=MachineAudioTrainingJob.Status.FAILED,
+            stage="Training stopped unexpectedly",
+            error_message=(
+                "Training stopped before it could finish. Please retry; "
+                "if this continues, contact the administrator."
+            ),
+        )
+        job.refresh_from_db()
+
+    result = {
+        "status": job.status,
+        "progress": job.progress,
+        "message": job.stage,
+        "error": job.error_message,
+    }
+    if job.status == MachineAudioTrainingJob.Status.COMPLETED:
+        result["redirect_url"] = reverse(
+            "machine_profile_detail",
+            kwargs={"machine_id": machine.pk},
+        )
+    response = JsonResponse(result)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
 @require_http_methods(["GET"])
 def machine_analysis_report(request, analysis_id):
     if _user_role(request.user) not in {MAINTENANCE_TECHNICIAN, MACHINE_OPERATOR}:
@@ -726,54 +799,6 @@ def user_login(request):
 # ==========================================
 # LOGOUT
 # ==========================================
-
-@login_required
-@require_GET
-def machine_audio_training_status(request, machine_id, job_id):
-    machine = get_object_or_404(MachineProfile, pk=machine_id)
-    if machine.user_id != request.user.pk:
-        return HttpResponseForbidden(
-            "Only the maintenance technician who created this profile can view its training status."
-        )
-    job = get_object_or_404(
-        MachineAudioTrainingJob,
-        pk=job_id,
-        machine=machine,
-        user=request.user,
-    )
-    if (
-        job.status in {
-            MachineAudioTrainingJob.Status.QUEUED,
-            MachineAudioTrainingJob.Status.RUNNING,
-        }
-        and job.updated_at < timezone.now() - timedelta(minutes=10)
-    ):
-        _update_training_job(
-            job.pk,
-            status=MachineAudioTrainingJob.Status.FAILED,
-            stage="Training stopped unexpectedly",
-            error_message=(
-                "Training stopped before it could finish. Please retry; "
-                "if this continues, contact the administrator."
-            ),
-        )
-        job.refresh_from_db()
-
-    result = {
-        "status": job.status,
-        "progress": job.progress,
-        "message": job.stage,
-        "error": job.error_message,
-    }
-    if job.status == MachineAudioTrainingJob.Status.COMPLETED:
-        result["redirect_url"] = reverse(
-            "machine_profile_detail",
-            kwargs={"machine_id": machine.pk},
-        )
-    response = JsonResponse(result)
-    response["Cache-Control"] = "no-store"
-    return response
-
 
 @login_required
 @require_POST

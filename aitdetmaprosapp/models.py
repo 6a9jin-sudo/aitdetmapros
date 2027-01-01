@@ -2,7 +2,11 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 
-from .storage import image_upload_storage
+from .storage import (
+    audio_upload_storage,
+    image_upload_storage,
+    trained_model_upload_storage,
+)
 
 
 phone_validator = RegexValidator(
@@ -90,7 +94,10 @@ class MachineAudioSample(models.Model):
         related_name="machine_audio_samples",
     )
     label = models.CharField(max_length=8, choices=Label.choices)
-    audio = models.FileField(upload_to="machine_audio/references/%Y/%m/%d/")
+    audio = models.FileField(
+        upload_to="machine_audio/references/%Y/%m/%d/",
+        storage=audio_upload_storage,
+    )
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -106,7 +113,10 @@ class MachineAudioModel(models.Model):
         on_delete=models.CASCADE,
         related_name="audio_models",
     )
-    model_file = models.FileField(upload_to="machine_audio/models/")
+    model_file = models.FileField(
+        upload_to="machine_audio/models/",
+        storage=trained_model_upload_storage,
+    )
     version = models.PositiveIntegerField()
     audio_revision = models.PositiveIntegerField(default=0)
     normal_sample_count = models.PositiveIntegerField()
@@ -195,7 +205,10 @@ class MachineAudioAnalysis(models.Model):
         on_delete=models.CASCADE,
         related_name="analyses",
     )
-    audio = models.FileField(upload_to="machine_audio/tests/%Y/%m/%d/")
+    audio = models.FileField(
+        upload_to="machine_audio/tests/%Y/%m/%d/",
+        storage=audio_upload_storage,
+    )
     prediction = models.CharField(max_length=8, choices=Prediction.choices)
     normal_score = models.FloatField()
     abnormal_score = models.FloatField()

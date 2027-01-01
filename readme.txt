@@ -226,16 +226,23 @@ certification, or a replacement for inspection by a qualified technician.
 For durable profile pictures and machine images, create a Cloudinary account
 and set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET
 as private Render environment variables. Image uploads use Cloudinary when all
-three are configured; otherwise local development uses MEDIA_ROOT. Existing
-local uploads are not copied automatically, so re-upload them after enabling
-Cloudinary. Audio and model files still use local storage. Training runs as a
-background task with database-backed status and real sample/epoch progress;
-the browser polls that status while training continues. Keep Render's web
-service at one Gunicorn worker and limit TensorFlow threads on free instances.
-On a persistent database, jobs left active by an instance restart are reported
-as failed after ten minutes so they can be retried. Render's default local
-SQLite database and local audio/model files are ephemeral and can be cleared
-when the instance restarts.
+three are configured; otherwise local development uses MEDIA_ROOT. Machine
+reference/test audio uses Cloudinary's video storage and trained `.keras`
+models use raw storage. Existing local uploads are not copied automatically,
+so re-upload them after enabling Cloudinary. Training runs as a background
+task with database-backed status and real sample/epoch progress; the browser
+polls that status while training continues. Keep Render's web service at one
+Gunicorn worker and limit TensorFlow threads on free instances. On a persistent
+database, jobs left active by an instance restart are reported as failed after
+ten minutes so they can be retried.
+
+Render's local filesystem and default SQLite database are ephemeral and can
+be cleared when the instance restarts. For persistent user, machine, sample,
+and training-job records, create a free PostgreSQL database (for example on
+Neon) and set its connection string as the private `DATABASE_URL` variable on
+Render. The application already accepts PostgreSQL URLs. Profile/image/audio
+files and trained models use Cloudinary when all three Cloudinary variables
+are configured.
 
 The local SQLite database and its superusers are not published with the source
 code. To create an administrator on Render, set DJANGO_BOOTSTRAP_ADMIN_EMAIL

@@ -21,6 +21,8 @@ services:
         value: "1"
       - key: OMP_NUM_THREADS
         value: "1"
+      - key: DATABASE_URL
+        sync: false
       - key: DJANGO_BOOTSTRAP_ADMIN_EMAIL
         sync: false
       - key: DJANGO_BOOTSTRAP_ADMIN_PASSWORD
