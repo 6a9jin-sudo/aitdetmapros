@@ -78,6 +78,19 @@ class AdminUserFormTests(TestCase):
 
         self.assertTrue(form.is_valid(), form.errors)
 
+    def test_validates_names_and_accepts_unicode_letters(self):
+        invalid_form = AdminUserForm(
+            data=self.valid_data(last_name="Taylor2")
+        )
+        self.assertFalse(invalid_form.is_valid())
+        self.assertIn("last_name", invalid_form.errors)
+        self.assertIn("Use letters", str(invalid_form.errors["last_name"]))
+
+        valid_form = AdminUserForm(
+            data=self.valid_data(first_name="Zoë", last_name="O’Connor")
+        )
+        self.assertTrue(valid_form.is_valid(), valid_form.errors)
+
 
 class AdminBootstrapCommandTests(TestCase):
 
@@ -420,6 +433,41 @@ class RegistrationFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("password", form.errors)
 
+    def test_name_validation_rejects_digits_and_accepts_unicode_names(self):
+        data = {
+            "first_name": "Avery",
+            "last_name": "Taylor2",
+            "email": "names@example.com",
+            "phone": "+14155552671",
+            "company": "Example Company",
+            "role": "Machine Operator",
+            "password": "Str0ng!UserPass-482",
+            "confirm_password": "Str0ng!UserPass-482",
+        }
+        invalid_form = RegistrationForm(data=data)
+        self.assertFalse(invalid_form.is_valid())
+        self.assertIn("last_name", invalid_form.errors)
+
+        data.update(first_name="Zoë", last_name="O’Connor")
+        valid_form = RegistrationForm(data=data)
+        self.assertTrue(valid_form.is_valid(), valid_form.errors)
+
+    def test_registration_page_displays_name_validation_error(self):
+        response = self.client.post(reverse("register"), {
+            "first_name": "Avery",
+            "last_name": "Taylor2",
+            "email": "names@example.com",
+            "phone": "+14155552671",
+            "company": "Example Company",
+            "role": "Machine Operator",
+            "password": "Str0ng!UserPass-482",
+            "confirm_password": "Str0ng!UserPass-482",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter a valid last name.")
+        self.assertContains(response, "Use letters, spaces")
+
 
 class EnvironmentBooleanTests(SimpleTestCase):
 
@@ -452,6 +500,49 @@ class ImageStorageConfigurationTests(SimpleTestCase):
 
 
 class SocialSignupFormTests(TestCase):
+
+    def test_google_signup_validates_and_displays_name_errors(self):
+        from allauth.socialaccount.models import SocialAccount, SocialLogin
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+
+        social_login = SocialLogin(
+            account=SocialAccount(
+                provider="google",
+                uid="google-name-validation-user",
+            ),
+            user=User(
+                first_name="Avery",
+                last_name="Taylor",
+                email="names.google@example.com",
+            ),
+        )
+        form = SocialSignupForm(
+            data={
+                "first_name": "Avery",
+                "last_name": "Taylor2",
+                "phone": "+14155552671",
+                "role": "Maintenance Technician",
+                "company": "Example Company",
+                "password1": "Val!d-password-7842",
+                "password2": "Val!d-password-7842",
+            },
+            sociallogin=social_login,
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("last_name", form.errors)
+        request = RequestFactory().post("/accounts/google/signup/")
+        SessionMiddleware(lambda current_request: None).process_request(request)
+        request.session.save()
+        html = render_to_string(
+            "socialaccount/signup.html",
+            {"form": form, "messages": []},
+            request=request,
+        )
+        self.assertIn("Last name", html)
+        self.assertIn("Enter a valid last name.", html)
 
     def test_re_registering_existing_google_account_redirects_to_login(self):
         from allauth.core.exceptions import ImmediateHttpResponse
@@ -677,6 +768,35 @@ class AccountDeletionTests(TestCase):
 
 
 class ProfileUpdateFormTests(TestCase):
+
+    def test_profile_update_rejects_invalid_name_with_field_error(self):
+        user = User.objects.create_user(
+            username="name-validation@example.com",
+            email="name-validation@example.com",
+            password="NotTheSamePass-481!",
+        )
+        profile = UserProfile.objects.create(
+            user=user,
+            phone="+14155552671",
+            company="Example Company",
+            role="Machine Operator",
+        )
+        form = ProfileUpdateForm(
+            data={
+                "first_name": "Avery",
+                "last_name": "Taylor2",
+                "email": user.email,
+                "phone": "+14155552671",
+                "company": "Example Company",
+                "role": "Machine Operator",
+            },
+            user=user,
+            profile=profile,
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertIn("last_name", form.errors)
+        self.assertIn("Use letters", str(form.errors["last_name"]))
 
     def test_profile_picture_is_served_in_production_for_its_owner_only(self):
         user = User.objects.create_user(

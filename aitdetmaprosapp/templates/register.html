@@ -101,6 +101,8 @@
 
                         {{ form.first_name }}
 
+                        <small>{{ form.first_name.help_text }}</small>
+
                         {% for error in form.first_name.errors %}
                             <small class="error">{{ error }}</small>
                         {% endfor %}
@@ -117,6 +119,8 @@
                         </label>
 
                         {{ form.last_name }}
+
+                        <small>{{ form.last_name.help_text }}</small>
 
                         {% for error in form.last_name.errors %}
                             <small class="error">{{ error }}</small>

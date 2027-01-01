@@ -1,5 +1,5 @@
-import re
 from pathlib import Path
+import unicodedata
 import phonenumbers
 
 from django import forms
@@ -12,6 +12,42 @@ from django.db.models import Q
 from allauth.socialaccount.forms import SignupForm
 
 from .models import MachineAudioSample, MachineProfile, MachineProfileRating, UserProfile
+
+
+PERSON_NAME_HELP_TEXT = "Use letters, spaces, apostrophes, or hyphens."
+_NAME_SEPARATORS = frozenset({" ", "'", "’", "-", "‐", "‑", "‒", "–", "—"})
+
+
+def validate_person_name(value, name_part):
+    value = unicodedata.normalize("NFC", value).strip()
+    error_message = (
+        f"Enter a valid {name_part} name. "
+        "Use letters, spaces, apostrophes, or hyphens."
+    )
+    if not value:
+        raise ValidationError(error_message)
+
+    for index, character in enumerate(value):
+        category = unicodedata.category(character)
+        if category.startswith("L"):
+            continue
+        if category.startswith("M"):
+            if index == 0 or not unicodedata.category(
+                value[index - 1]
+            ).startswith(("L", "M")):
+                raise ValidationError(error_message)
+            continue
+        if (
+            character in _NAME_SEPARATORS
+            and index > 0
+            and index < len(value) - 1
+            and unicodedata.category(value[index - 1]).startswith(("L", "M"))
+            and unicodedata.category(value[index + 1]).startswith("L")
+        ):
+            continue
+        raise ValidationError(error_message)
+
+    return value
 
 
 # ==========================================
@@ -58,6 +94,7 @@ class RegistrationForm(forms.Form):
 
     first_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "placeholder": "Enter first name",
@@ -67,6 +104,7 @@ class RegistrationForm(forms.Form):
 
     last_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "placeholder": "Enter last name",
@@ -124,22 +162,16 @@ class RegistrationForm(forms.Form):
     )
 
     def clean_first_name(self):
-
-        value = self.cleaned_data["first_name"].strip()
-
-        if not re.fullmatch(r"[A-Za-z]+(?:[ '-][A-Za-z]+)*", value):
-            raise ValidationError("Enter a valid first name.")
-
-        return value
+        return validate_person_name(
+            self.cleaned_data["first_name"],
+            "first",
+        )
 
     def clean_last_name(self):
-
-        value = self.cleaned_data["last_name"].strip()
-
-        if not re.fullmatch(r"[A-Za-z]+(?:[ '-][A-Za-z]+)*", value):
-            raise ValidationError("Enter a valid last name.")
-
-        return value
+        return validate_person_name(
+            self.cleaned_data["last_name"],
+            "last",
+        )
 
     def clean_email(self):
 
@@ -220,6 +252,7 @@ class SocialSignupForm(SignupForm):
     first_name = forms.CharField(
         max_length=150,
         label="First name",
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "autocomplete": "given-name",
@@ -229,6 +262,7 @@ class SocialSignupForm(SignupForm):
     last_name = forms.CharField(
         max_length=150,
         label="Last name",
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "autocomplete": "family-name",
@@ -297,16 +331,16 @@ class SocialSignupForm(SignupForm):
             self.fields["username"].widget = forms.HiddenInput()
 
     def clean_first_name(self):
-        first_name = self.cleaned_data["first_name"].strip()
-        if not first_name:
-            raise ValidationError("Enter your first name.")
-        return first_name
+        return validate_person_name(
+            self.cleaned_data["first_name"],
+            "first",
+        )
 
     def clean_last_name(self):
-        last_name = self.cleaned_data["last_name"].strip()
-        if not last_name:
-            raise ValidationError("Enter your last name.")
-        return last_name
+        return validate_person_name(
+            self.cleaned_data["last_name"],
+            "last",
+        )
 
     def clean_phone(self):
         return validate_international_phone(self.cleaned_data["phone"])
@@ -367,6 +401,7 @@ class ProfileUpdateForm(forms.Form):
 
     first_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "placeholder": "First name",
@@ -375,6 +410,7 @@ class ProfileUpdateForm(forms.Form):
 
     last_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "form-input",
             "placeholder": "Last name",
@@ -459,24 +495,16 @@ class ProfileUpdateForm(forms.Form):
                 ]
 
     def clean_first_name(self):
-
-        value = self.cleaned_data["first_name"].strip()
-
-        if not re.fullmatch(r"[A-Za-z]+(?:[ '-][A-Za-z]+)*", value):
-
-            raise ValidationError("Enter a valid first name.")
-
-        return value
+        return validate_person_name(
+            self.cleaned_data["first_name"],
+            "first",
+        )
 
     def clean_last_name(self):
-
-        value = self.cleaned_data["last_name"].strip()
-
-        if not re.fullmatch(r"[A-Za-z]+(?:[ '-][A-Za-z]+)*", value):
-
-            raise ValidationError("Enter a valid last name.")
-
-        return value
+        return validate_person_name(
+            self.cleaned_data["last_name"],
+            "last",
+        )
 
     def clean_email(self):
 

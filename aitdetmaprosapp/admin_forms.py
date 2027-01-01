@@ -3,7 +3,11 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
 
-from .forms import validate_international_phone
+from .forms import (
+    PERSON_NAME_HELP_TEXT,
+    validate_international_phone,
+    validate_person_name,
+)
 from .models import UserProfile
 
 
@@ -11,6 +15,7 @@ class AdminUserForm(forms.Form):
 
     first_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "glass-input",
             "placeholder": "Enter first name"
@@ -19,6 +24,7 @@ class AdminUserForm(forms.Form):
 
     last_name = forms.CharField(
         max_length=150,
+        help_text=PERSON_NAME_HELP_TEXT,
         widget=forms.TextInput(attrs={
             "class": "glass-input",
             "placeholder": "Enter last name"
@@ -111,6 +117,18 @@ class AdminUserForm(forms.Form):
             )
 
         return email
+
+    def clean_first_name(self):
+        return validate_person_name(
+            self.cleaned_data["first_name"],
+            "first",
+        )
+
+    def clean_last_name(self):
+        return validate_person_name(
+            self.cleaned_data["last_name"],
+            "last",
+        )
 
     def clean_phone(self):
         return validate_international_phone(
