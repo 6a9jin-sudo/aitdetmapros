@@ -1865,6 +1865,146 @@ html[data-theme="dark"] .admin-body select.glass-input option {
     background-color: #121016 !important;
 }
 
+/* Restore opaque, high-contrast pink lettering on light surfaces. */
+html[data-theme="light"] body .home-gradient-text,
+html[data-theme="light"] body .hero h1 span {
+    color: #bd2f73 !important;
+    background: none !important;
+    background-clip: border-box !important;
+    -webkit-background-clip: border-box !important;
+    -webkit-text-fill-color: #bd2f73 !important;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, .72);
+}
+
+/* Pearl-like highlights keep the existing glass surfaces legible and tactile. */
+.navbar,
+.machine-page-header,
+.profile-header,
+.topbar,
+.sidebar,
+.admin-sidebar,
+.profile-menu,
+.nav-profile-dropdown,
+.auth-card,
+.profile-card,
+.machine-card,
+.machine-form-card,
+.machine-report-card,
+.machine-profile-card,
+.machine-list-card,
+.glass-card,
+.stat-card,
+.table-card,
+.filter-card,
+.form-card,
+.welcome-card,
+.delete-card,
+.login-glass,
+.role-section-card,
+.machine-sound-card {
+    background-image:
+        linear-gradient(135deg, rgba(255, 255, 255, .14), transparent 38%),
+        linear-gradient(315deg, rgba(255, 121, 184, .045), transparent 58%) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .2),
+        inset 0 -1px 0 rgba(255, 255, 255, .035),
+        var(--theme-shadow);
+    backdrop-filter: blur(22px) saturate(1.18);
+    -webkit-backdrop-filter: blur(22px) saturate(1.18);
+}
+
+html[data-theme="light"] body .navbar,
+html[data-theme="light"] body .machine-page-header,
+html[data-theme="light"] body .profile-header,
+html[data-theme="light"] body .topbar,
+html[data-theme="light"] body .sidebar,
+html[data-theme="light"] body .admin-sidebar,
+html[data-theme="light"] body .profile-menu,
+html[data-theme="light"] body .nav-profile-dropdown,
+html[data-theme="light"] body .auth-card,
+html[data-theme="light"] body .profile-card,
+html[data-theme="light"] body .machine-card,
+html[data-theme="light"] body .machine-form-card,
+html[data-theme="light"] body .machine-report-card,
+html[data-theme="light"] body .machine-profile-card,
+html[data-theme="light"] body .machine-list-card,
+html[data-theme="light"] body .glass-card,
+html[data-theme="light"] body .stat-card,
+html[data-theme="light"] body .table-card,
+html[data-theme="light"] body .filter-card,
+html[data-theme="light"] body .form-card,
+html[data-theme="light"] body .welcome-card,
+html[data-theme="light"] body .delete-card,
+html[data-theme="light"] body .login-glass,
+html[data-theme="light"] body .role-section-card,
+html[data-theme="light"] body .machine-sound-card {
+    background-image:
+        linear-gradient(135deg, rgba(255, 255, 255, .56), transparent 42%),
+        linear-gradient(315deg, rgba(233, 77, 153, .055), transparent 62%) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .88),
+        inset 0 -1px 0 rgba(92, 65, 82, .045),
+        var(--theme-shadow);
+}
+
+/* Denser, softly blurred dropdown layers keep the page visible behind menus
+   without letting content show through the menu text. */
+.nav-profile-dropdown,
+.role-selector-menu,
+.iti__dropdown-content,
+.iti__country-list {
+    backdrop-filter: blur(24px) saturate(1.22);
+    -webkit-backdrop-filter: blur(24px) saturate(1.22);
+}
+
+.nav-profile-dropdown {
+    background-color: rgba(18, 15, 23, .92) !important;
+    border-color: rgba(255, 255, 255, .18) !important;
+    box-shadow:
+        0 20px 48px rgba(0, 0, 0, .4),
+        inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+
+html[data-theme="light"] body .nav-profile-dropdown {
+    background-color: rgba(255, 250, 246, .94) !important;
+    border-color: rgba(92, 65, 82, .18) !important;
+    box-shadow:
+        0 20px 48px rgba(91, 50, 70, .18),
+        inset 0 1px 0 rgba(255, 255, 255, .96);
+}
+
+/* Let the profile menu escape the rounded navigation rail on small screens. */
+.navbar,
+.machine-page-header,
+.profile-header {
+    overflow: visible !important;
+}
+
+.nav-profile-dropdown {
+    width: min(280px, calc(100vw - 40px));
+    max-height: min(70vh, 420px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+@media (max-width: 600px) {
+    .nav-profile-dropdown {
+        left: 0;
+        right: auto;
+        width: min(280px, calc(100vw - 48px));
+        max-height: min(62vh, 380px, calc(100dvh - 300px));
+        padding: 7px;
+    }
+
+    .nav-profile-dropdown a {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        overflow-wrap: anywhere;
+    }
+}
+
 @media (max-width: 1050px) {
     .admin-body .filter-form-users,
     .admin-body .filter-form-machines {

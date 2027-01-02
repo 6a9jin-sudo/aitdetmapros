@@ -658,7 +658,7 @@ class SocialSignupFormTests(TestCase):
         )
         self.assertContains(
             response,
-            "css/theme.css?v=2",
+            "css/theme.css?v=4",
             status_code=401,
         )
 
