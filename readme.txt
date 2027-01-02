@@ -205,20 +205,24 @@ Other project folders:
    five recordings in each class.
 3. The technician trains the machine's model. Audio is decoded, converted to
    mono 22,050 Hz, trimmed, transformed into log-Mel features, and used to train
-   a TensorFlow/Keras convolutional neural network for 80 epochs using a small
-   batch to keep memory bounded. Each successful training creates a numbered
+   a TensorFlow/Keras convolutional neural network for up to 80 epochs using
+   balanced class weights, held-out validation, early stopping, and streamed
+   batches to keep memory bounded. Each successful training creates a numbered
    model version. Five recordings per class is only the minimum needed to train;
    use varied recordings from the same machine for dependable real-world results.
 4. Machine Operators and Maintenance Technicians can submit a test recording
    only when a current trained model exists. If reference recordings changed
-   after training, the model must be trained again.
+   or classifier processing was updated after training, the model must be
+   trained again. Existing models are marked out of date after classifier
+   updates and cannot silently serve predictions.
 5. The app stores the prediction, normal/abnormal scores, recording, and model
    version as an analysis. Users can view a report, download a PDF, and
    operators can rate a machine profile.
 6. Administrators manage users and machine records through the custom
    administrator pages.
 
-The model's scores are estimates, not calibrated probabilities, a safety
+The model's scores are estimates, bounded between 1% and 99% to avoid implying
+absolute certainty. They are not calibrated probabilities, a safety
 certification, or a replacement for inspection by a qualified technician.
 
 

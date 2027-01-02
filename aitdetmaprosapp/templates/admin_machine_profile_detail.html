@@ -122,7 +122,7 @@
                                         <td>{{ model.audio_revision }}</td>
                                         <td>{{ model.normal_sample_count }} normal · {{ model.abnormal_sample_count }} abnormal</td>
                                         <td><code>{{ model.model_file.name|default:"No file" }}</code></td>
-                                        <td>{% if model.audio_revision == machine.audio_revision %}Current{% else %}Out of date{% endif %}</td>
+                                        <td>{% if model.is_current %}Current{% else %}Out of date{% endif %}</td>
                                     </tr>
                                 {% empty %}
                                     <tr><td colspan="6">No trained model versions.</td></tr>

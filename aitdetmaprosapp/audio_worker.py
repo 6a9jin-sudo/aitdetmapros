@@ -12,6 +12,10 @@ SAMPLE_RATE = 22050
 MEL_BANDS = 64
 FRAME_COUNT = 256
 MAX_CLIP_SECONDS = 6
+VALIDATION_FRACTION = 0.2
+EARLY_STOPPING_PATIENCE = 10
+SHUFFLE_BUFFER_SIZE = 32
+MAX_IN_MEMORY_TRAINING_BYTES = 16 * 1024 * 1024
 
 
 class AudioProcessingError(ValueError):
@@ -109,10 +113,15 @@ def _emit(message):
 
 
 def _extract_features(arguments):
-    feature_rows = []
+    features = np.lib.format.open_memmap(
+        arguments.output,
+        mode="w+",
+        dtype=np.float32,
+        shape=(len(arguments.inputs), MEL_BANDS, FRAME_COUNT, 1),
+    )
     for index, audio_path in enumerate(arguments.inputs):
         try:
-            feature_rows.append(extract_log_mel(audio_path))
+            features[index] = extract_log_mel(audio_path)
         except AudioProcessingError as error:
             _emit({
                 "type": "audio_error",
@@ -126,7 +135,8 @@ def _extract_features(arguments):
             "total": len(arguments.inputs),
         })
 
-    np.save(arguments.output, np.stack(feature_rows), allow_pickle=False)
+    features.flush()
+    del features
     _emit({"type": "complete"})
     return 0
 
@@ -134,20 +144,114 @@ def _extract_features(arguments):
 def _train_model(arguments):
     import tensorflow as tf
 
-    features = np.load(arguments.features, allow_pickle=False)
+    features = np.load(
+        arguments.features,
+        mmap_mode="r",
+        allow_pickle=False,
+    )
     labels = np.load(arguments.labels, allow_pickle=False)
+    if features.shape[0] != len(labels):
+        raise ValueError("Feature and label counts do not match.")
+
+    all_indices = np.arange(len(labels))
+    rng = np.random.default_rng(42)
+    training_indices = []
+    validation_indices = []
+    for label in (0, 1):
+        class_indices = all_indices[labels == label]
+        if len(class_indices) < 2:
+            raise ValueError(
+                "Training requires at least two samples from each class."
+            )
+        rng.shuffle(class_indices)
+        validation_count = max(
+            1,
+            int(np.ceil(len(class_indices) * VALIDATION_FRACTION)),
+        )
+        validation_indices.extend(class_indices[:validation_count])
+        training_indices.extend(class_indices[validation_count:])
+
+    training_indices = np.asarray(training_indices, dtype=np.int64)
+    validation_indices = np.asarray(validation_indices, dtype=np.int64)
+    rng.shuffle(training_indices)
+    rng.shuffle(validation_indices)
+
     classifier = create_classifier()
-    batch_size = min(arguments.batch_size, len(labels))
-    steps_per_epoch = (len(labels) + batch_size - 1) // batch_size
+    batch_size = min(arguments.batch_size, len(training_indices))
+    steps_per_epoch = (
+        len(training_indices) + batch_size - 1
+    ) // batch_size
+    validation_steps = (
+        len(validation_indices) + batch_size - 1
+    ) // batch_size
     total_batches = arguments.epochs * steps_per_epoch
     current_epoch = {"index": 0}
+
+    def sample_weights_for(indices):
+        class_counts = np.bincount(
+            labels[indices].astype(np.int64),
+            minlength=2,
+        )
+        class_weights = {
+            label: len(indices) / (2.0 * class_counts[label])
+            for label in (0, 1)
+        }
+        return np.asarray(
+            [class_weights[int(label)] for label in labels],
+            dtype=np.float32,
+        )
+
+    training_weights = sample_weights_for(training_indices)
+    all_sample_weights = sample_weights_for(all_indices)
+
+    feature_spec = tf.TensorSpec(
+        shape=(MEL_BANDS, FRAME_COUNT, 1),
+        dtype=tf.float32,
+    )
+    label_spec = tf.TensorSpec(shape=(), dtype=tf.float32)
+    weight_spec = tf.TensorSpec(shape=(), dtype=tf.float32)
+
+    def make_dataset(indices, sample_weights=None):
+        def rows():
+            for index in indices:
+                feature = np.array(features[index], dtype=np.float32, copy=True)
+                label = np.float32(labels[index])
+                if sample_weights is not None:
+                    yield feature, label, sample_weights[index]
+                    continue
+                yield feature, label
+
+        output_signature = (
+            (feature_spec, label_spec, weight_spec)
+            if sample_weights is not None
+            else (feature_spec, label_spec)
+        )
+        dataset = tf.data.Dataset.from_generator(
+            rows,
+            output_signature=output_signature,
+        )
+        if sample_weights is not None:
+            dataset = dataset.shuffle(
+                min(len(indices), SHUFFLE_BUFFER_SIZE),
+                seed=42,
+                reshuffle_each_iteration=True,
+            )
+        return dataset.batch(batch_size).prefetch(1)
+
+    use_in_memory_training = features.nbytes <= MAX_IN_MEMORY_TRAINING_BYTES
+    if use_in_memory_training:
+        training_features = np.asarray(features[training_indices])
+        validation_features = np.asarray(features[validation_indices])
+    else:
+        training_dataset = make_dataset(training_indices, training_weights)
+        validation_dataset = make_dataset(validation_indices)
 
     def report_epoch_start(epoch, logs):
         current_epoch["index"] = epoch
         _emit({
             "type": "progress",
             "progress": 32 + int(
-                58 * epoch * steps_per_epoch / total_batches
+                38 * epoch * steps_per_epoch / total_batches
             ),
             "message": (
                 f"Training CNN — starting epoch {epoch + 1} of "
@@ -162,7 +266,7 @@ def _train_model(arguments):
         )
         _emit({
             "type": "progress",
-            "progress": 32 + int(58 * completed_batches / total_batches),
+            "progress": 32 + int(38 * completed_batches / total_batches),
             "message": (
                 f"Training CNN — epoch {current_epoch['index'] + 1} of "
                 f"{arguments.epochs}, batch "
@@ -175,29 +279,107 @@ def _train_model(arguments):
         "progress": 31,
         "message": "CNN ready. Starting model training…",
     })
-    callbacks = [tf.keras.callbacks.LambdaCallback(
-        on_epoch_begin=report_epoch_start,
-        on_train_batch_end=report_batch_end,
-        on_epoch_end=lambda epoch, logs: _emit({
+    callbacks = [
+        tf.keras.callbacks.LambdaCallback(
+            on_epoch_begin=report_epoch_start,
+            on_train_batch_end=report_batch_end,
+            on_epoch_end=lambda epoch, logs: _emit({
+                "type": "progress",
+                "progress": 32 + int(
+                    38 * (epoch + 1) * steps_per_epoch / total_batches
+                ),
+                "message": (
+                    f"Training CNN — completed epoch {epoch + 1} of "
+                    f"{arguments.epochs}…"
+                ),
+            }),
+        ),
+        tf.keras.callbacks.EarlyStopping(
+            monitor="val_loss",
+            patience=EARLY_STOPPING_PATIENCE,
+            restore_best_weights=True,
+        ),
+    ]
+    if use_in_memory_training:
+        validation_history = classifier.fit(
+            training_features,
+            labels[training_indices],
+            sample_weight=training_weights[training_indices],
+            epochs=arguments.epochs,
+            batch_size=batch_size,
+            shuffle=True,
+            validation_data=(
+                validation_features,
+                labels[validation_indices],
+            ),
+            callbacks=callbacks,
+            verbose=0,
+        )
+    else:
+        validation_history = classifier.fit(
+            training_dataset,
+            epochs=arguments.epochs,
+            steps_per_epoch=steps_per_epoch,
+            validation_data=validation_dataset,
+            validation_steps=validation_steps,
+            verbose=0,
+            callbacks=callbacks,
+        )
+    selected_epochs = int(np.argmin(validation_history.history["val_loss"])) + 1
+
+    classifier = create_classifier()
+    final_steps = (len(all_indices) + batch_size - 1) // batch_size
+    final_total_batches = selected_epochs * final_steps
+    final_epoch = {"index": 0}
+
+    def report_final_training_progress(batch, logs):
+        completed_batches = (
+            final_epoch["index"] * final_steps
+            + min(batch + 1, final_steps)
+        )
+        _emit({
             "type": "progress",
-            "progress": 32 + int(
-                58 * (epoch + 1) * steps_per_epoch / total_batches
+            "progress": 72 + int(
+                18 * completed_batches / final_total_batches
             ),
             "message": (
-                f"Training CNN — completed epoch {epoch + 1} of "
-                f"{arguments.epochs}…"
+                f"Final training — epoch {final_epoch['index'] + 1} of "
+                f"{selected_epochs}, batch {min(batch + 1, final_steps)} "
+                f"of {final_steps}…"
             ),
-        }),
-    )]
-    classifier.fit(
-        features,
-        labels,
-        epochs=arguments.epochs,
-        batch_size=batch_size,
-        shuffle=True,
-        verbose=0,
-        callbacks=callbacks,
+        })
+
+    final_training_callback = tf.keras.callbacks.LambdaCallback(
+        on_epoch_begin=lambda epoch, logs: final_epoch.update(index=epoch),
+        on_train_batch_end=report_final_training_progress,
     )
+    _emit({
+        "type": "progress",
+        "progress": 71,
+        "message": (
+            f"Validation complete. Training on all {len(all_indices)} "
+            f"labeled recordings for {selected_epochs} epochs…"
+        ),
+    })
+    if use_in_memory_training:
+        classifier.fit(
+            np.asarray(features),
+            labels,
+            sample_weight=all_sample_weights,
+            epochs=selected_epochs,
+            batch_size=batch_size,
+            shuffle=True,
+            verbose=0,
+            callbacks=[final_training_callback],
+        )
+    else:
+        classifier.fit(
+            make_dataset(all_indices, all_sample_weights),
+            epochs=selected_epochs,
+            steps_per_epoch=final_steps,
+            verbose=0,
+            callbacks=[final_training_callback],
+        )
     _emit({
         "type": "progress",
         "progress": 92,

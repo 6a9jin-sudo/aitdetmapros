@@ -2355,7 +2355,7 @@ class MachineAudioWorkflowTests(TestCase):
                 sample = MachineAudioSample.objects.get(machine=self.machine)
                 self.assertEqual(sample.label, "normal")
                 response = self.client.get(url)
-                self.assertContains(response, "Reference sounds have changed")
+                self.assertContains(response, "Reference recordings or model analysis settings")
 
                 response = self.client.post(url, {"action": "train"})
                 self.assertEqual(response.status_code, 302)
@@ -2618,7 +2618,7 @@ class MachineAudioWorkflowTests(TestCase):
                     progress_callback=progress_updates.append,
                 )
                 self.assertTrue(any(
-                    "batch 1 of 5" in update["message"]
+                    "batch 1 of 4" in update["message"]
                     for update in progress_updates
                 ))
                 self.assertTrue(any(
@@ -2627,6 +2627,7 @@ class MachineAudioWorkflowTests(TestCase):
                 ))
                 self.assertEqual(trained_model.normal_sample_count, 5)
                 self.assertEqual(trained_model.abnormal_sample_count, 5)
+                self.assertTrue(trained_model.is_current)
 
                 def uploaded_tone(frequency, filename):
                     audio_buffer = BytesIO()
@@ -2651,7 +2652,16 @@ class MachineAudioWorkflowTests(TestCase):
                     trained_model,
                     uploaded_tone(1460, "held-out-abnormal.wav"),
                 )
-                self.assertEqual(normal_result[0], "normal")
+                final_training_stage = next(
+                    update["message"]
+                    for update in progress_updates
+                    if "Validation complete" in update["message"]
+                )
+                self.assertEqual(
+                    normal_result[0],
+                    "normal",
+                    f"{normal_result}; {final_training_stage}",
+                )
                 self.assertGreater(normal_result[1], 0.8)
                 self.assertGreater(abnormal_result[2], 0.8)
                 self.assertAlmostEqual(
@@ -2664,6 +2674,82 @@ class MachineAudioWorkflowTests(TestCase):
                     1.0,
                     places=5,
                 )
+
+    def test_prediction_scores_never_claim_zero_or_complete_certainty(self):
+        model = MachineAudioModel.objects.create(
+            machine=self.machine,
+            model_file="machine_audio/models/test-model.keras",
+            version=1,
+            audio_revision=0,
+            normal_sample_count=5,
+            abnormal_sample_count=5,
+        )
+        cases = (
+            (0.0, "normal", 0.99, 0.01),
+            (1.0, "abnormal", 0.01, 0.99),
+        )
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                model.model_file.save(
+                    "classifier.keras",
+                    ContentFile(b"fake model"),
+                    save=True,
+                )
+                for abnormal_output, expected_prediction, normal, abnormal in cases:
+                    with patch(
+                        "aitdetmaprosapp.audio_analysis._run_audio_worker",
+                        side_effect=lambda arguments, progress_callback=None: (
+                            [{"type": "prediction", "abnormal_score": abnormal_output}]
+                            if arguments[0] == "predict"
+                            else [{"type": "complete"}]
+                        ),
+                    ):
+                        prediction, normal_score, abnormal_score = predict_audio(
+                            model,
+                            SimpleUploadedFile(
+                                "recording.wav",
+                                b"uploaded recording",
+                                content_type="audio/wav",
+                            ),
+                        )
+
+                    self.assertEqual(prediction, expected_prediction)
+                    self.assertAlmostEqual(normal_score, normal)
+                    self.assertAlmostEqual(abnormal_score, abnormal)
+
+    def test_old_classifier_model_requires_retraining_before_analysis(self):
+        model = MachineAudioModel.objects.create(
+            machine=self.machine,
+            model_file="",
+            version=1,
+            audio_revision=self.machine.audio_revision,
+            classifier_revision=1,
+            normal_sample_count=5,
+            abnormal_sample_count=5,
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.post(
+            reverse(
+                "machine_profile_analyze",
+                kwargs={"machine_id": self.machine.pk},
+            ),
+            {
+                "action": "analyze",
+                "audio": SimpleUploadedFile(
+                    "recording.wav",
+                    b"recording",
+                    content_type="audio/wav",
+                ),
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertFalse(model.is_current)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("model analysis settings changed", response.json()["message"])
 
     def test_silence_is_rejected(self):
         import numpy as np

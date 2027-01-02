@@ -14,6 +14,8 @@ from .storage import (
     trained_model_upload_storage,
 )
 
+CURRENT_AUDIO_CLASSIFIER_REVISION = 2
+
 
 phone_validator = RegexValidator(
     regex=r'^\+?[\d\s()-]{7,20}$',
@@ -138,6 +140,9 @@ class MachineAudioModel(models.Model):
     )
     version = models.PositiveIntegerField()
     audio_revision = models.PositiveIntegerField(default=0)
+    classifier_revision = models.PositiveSmallIntegerField(
+        default=CURRENT_AUDIO_CLASSIFIER_REVISION,
+    )
     normal_sample_count = models.PositiveIntegerField()
     abnormal_sample_count = models.PositiveIntegerField()
     trained_at = models.DateTimeField(auto_now_add=True)
@@ -153,6 +158,13 @@ class MachineAudioModel(models.Model):
 
     def __str__(self):
         return f"{self.machine.name} audio model v{self.version}"
+
+    @property
+    def is_current(self):
+        return (
+            self.audio_revision == self.machine.audio_revision
+            and self.classifier_revision == CURRENT_AUDIO_CLASSIFIER_REVISION
+        )
 
 
 class MachineAudioTrainingJob(models.Model):

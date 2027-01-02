@@ -364,9 +364,9 @@ def machine_profile_detail(request, machine_id):
                 )
             analysis_form = MachineAudioAnalysisForm(request.POST, request.FILES)
             trained_model = machine.audio_models.first()
-            if not trained_model or trained_model.audio_revision != machine.audio_revision:
+            if not trained_model or not trained_model.is_current:
                 error_message = (
-                    "Train a current model before testing. Reference samples changed since the last training."
+                    "Train a current model before testing. Reference recordings or model analysis settings changed since the last training."
                 )
                 if is_ajax:
                     return JsonResponse({"message": error_message}, status=409)
@@ -462,7 +462,7 @@ def machine_profile_detail(request, machine_id):
     latest_model = machine.audio_models.first()
     trained_model = (
         latest_model
-        if latest_model and latest_model.audio_revision == machine.audio_revision
+        if latest_model and latest_model.is_current
         else None
     )
 

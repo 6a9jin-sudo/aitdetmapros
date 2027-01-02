@@ -384,7 +384,7 @@ def admin_machine_profile_detail(request, machine_id):
         "latest_model": latest_model,
         "model_is_current": (
             latest_model is not None
-            and latest_model.audio_revision == machine.audio_revision
+            and latest_model.is_current
         ),
     })
 

@@ -8,7 +8,11 @@ import tempfile
 from django.db import IntegrityError, transaction
 import numpy as np
 
-from .models import MachineAudioModel, MachineProfile
+from .models import (
+    CURRENT_AUDIO_CLASSIFIER_REVISION,
+    MachineAudioModel,
+    MachineProfile,
+)
 from .audio_worker import (
     AudioProcessingError,
     FRAME_COUNT,
@@ -234,6 +238,7 @@ def train_machine_model(machine: MachineProfile, progress_callback=None):
                     machine=locked_machine,
                     version=version,
                     audio_revision=training_revision,
+                    classifier_revision=CURRENT_AUDIO_CLASSIFIER_REVISION,
                     normal_sample_count=len(normal_samples),
                     abnormal_sample_count=len(abnormal_samples),
                 )
@@ -306,7 +311,9 @@ def predict_audio(trained_model: MachineAudioModel, audio_field):
             raise RuntimeError("CNN worker did not return a prediction.")
 
     abnormal_score = float(prediction_result["abnormal_score"])
-    abnormal_score = min(max(abnormal_score, 0.0), 1.0)
+    if not np.isfinite(abnormal_score):
+        raise RuntimeError("CNN worker returned an invalid prediction score.")
+    abnormal_score = min(max(abnormal_score, 0.01), 0.99)
     normal_score = 1.0 - abnormal_score
     prediction = "abnormal" if abnormal_score >= 0.5 else "normal"
     return prediction, normal_score, abnormal_score
